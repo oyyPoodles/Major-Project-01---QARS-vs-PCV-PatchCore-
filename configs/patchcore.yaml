@@ -1,23 +1,34 @@
-# PatchCore baseline configuration — PLACEHOLDER (Phase 1-5 do not use this file).
-#
-# Reference method: Roth et al., "Towards Total Recall in Industrial Anomaly
-# Detection", CVPR 2022. Values below are the commonly used defaults from the
-# paper / Anomalib and MUST be reviewed before the baseline is implemented.
+# PatchCore base configuration (Roth et al., CVPR 2022), shared by all experiments.
+# Experiment files in configs/experiments/ override any key below.
+
+seed: 42
 
 model:
-  name: patchcore
-  backbone: wide_resnet50_2
+  backbone: wide_resnet50_2     # timm name; ImageNet weights
   layers: [layer2, layer3]
   pre_trained: true
-  coreset_sampling_ratio: 0.1
-  num_neighbors: 9
+  coreset_sampling_ratio: 0.1   # fraction of coreset CANDIDATES kept in the memory bank
+  num_neighbors: 9              # b in the paper (image-score re-weighting)
+  max_candidate_patches: null   # null = all training patches are candidates (= paper)
 
 input:
-  image_size: [256, 256]
-  center_crop: [224, 224]
-  normalization: imagenet
+  mode: resize                  # resize | tile
+  size: [256, 256]              # (height, width) for mode=resize
 
 runtime:
-  device: auto        # auto | cpu | cuda
-  batch_size: 32
-  num_workers: 4
+  device: auto                  # auto | cpu | cuda
+  batch_size: 8
+  num_threads: null             # CPU threads for torch (null = torch default)
+
+evaluation:
+  map_cache: memory             # memory | disk (disk for full-resolution MVTec AD 2 maps)
+  num_bins: 32768               # pixel-metric score bins (see src/evaluation/metrics.py)
+  val_threshold_k: 3.0          # val_mean_plus_3std threshold = mean + k * std
+  figures: true
+  # Ground-truth region-area strata (pixels at ORIGINAL resolution) for size-stratified AUPRO.
+  region_size_bins_px:
+    small: [0, 1024]            # < 32x32 px
+    medium: [1024, 16384]       # 32x32 .. 128x128 px
+    large: [16384, 1.0e12]
+
+save_checkpoint: true

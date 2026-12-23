@@ -1,0 +1,23 @@
+# MVTec AD 2 PatchCore baseline, resolution comparison configuration
+# C. native-resolution overlapping 512x512 tiles, 25% overlap (stride 384)
+#
+# All three AD 2 configurations share the same coreset budget so that differences
+# come from input resolution: at most 200k candidate patches (seeded uniform
+# random, stratified per image/tile) -> 10% k-center-greedy coreset (<= 20k).
+experiment:
+  name: ad2_patchcore_tile512
+benchmark: mvtec_ad2
+categories: all            # can, sheet_metal
+
+input:
+  mode: tile
+  tile_size: 512
+  overlap: 0.25               # stride 384
+  stitch_modes: [max, center, mean]   # first = primary; others evaluated for comparison
+
+model:
+  max_candidate_patches: 200000
+
+evaluation:
+  aupro_fpr_limits: [0.05]      # MVTec AD 2 convention
+  map_cache: disk               # full-resolution maps (2-4.5 Mpx each)

@@ -1,6 +1,13 @@
-"""Placeholder: train entry point. Not implemented until PatchCore is approved."""
+"""Build (fit) PatchCore memory banks only. Thin wrapper around run_patchcore.py --fit-only.
+
+    python scripts/train.py --experiment configs/experiments/ad1_patchcore_256.yaml --categories bottle
+"""
 
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run_patchcore import main  # noqa: E402
 
 if __name__ == "__main__":
-    sys.exit("scripts/train.py is not implemented yet (awaiting approval after dataset inspection).")
+    sys.exit(main(sys.argv[1:] + ["--fit-only"]))

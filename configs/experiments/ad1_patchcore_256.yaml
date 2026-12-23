@@ -1,0 +1,16 @@
+# MVTec AD 1 PatchCore baseline: paper-style settings, direct resize to 256x256.
+experiment:
+  name: ad1_patchcore_256
+benchmark: mvtec_ad1
+categories: all            # or a list, e.g. [bottle]
+
+input:
+  mode: resize
+  size: [256, 256]
+
+model:
+  max_candidate_patches: null   # exact paper procedure (all patches -> coreset 10%)
+
+evaluation:
+  aupro_fpr_limits: [0.30]      # MVTec AD 1 convention
+  map_cache: memory
