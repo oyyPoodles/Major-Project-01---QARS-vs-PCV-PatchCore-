@@ -1,0 +1,28 @@
+# Synthetic image degradation configuration — PLACEHOLDER (not implemented yet).
+#
+# Synthetic degradations are applied only at test time to study robustness.
+# They are distinct from the REAL lighting shifts provided by MVTec AD 2
+# (overexposed / underexposed / shift_1..3 / mixed), which must be reported
+# separately.
+
+seed: 42
+
+degradations:
+  gaussian_noise:
+    enabled: true
+    severities: [0.01, 0.03, 0.05]     # std, images in [0, 1]
+  gaussian_blur:
+    enabled: true
+    severities: [1, 2, 3]              # sigma in pixels
+  brightness:
+    enabled: true
+    severities: [-0.3, -0.15, 0.15, 0.3]
+  contrast:
+    enabled: true
+    severities: [0.5, 0.75, 1.25, 1.5]
+  jpeg_compression:
+    enabled: true
+    severities: [90, 50, 20]           # quality
+  motion_blur:
+    enabled: false
+    severities: [5, 9, 15]             # kernel size

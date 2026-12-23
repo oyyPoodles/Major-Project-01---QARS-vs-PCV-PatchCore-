@@ -1,0 +1,23 @@
+# PatchCore baseline configuration — PLACEHOLDER (Phase 1-5 do not use this file).
+#
+# Reference method: Roth et al., "Towards Total Recall in Industrial Anomaly
+# Detection", CVPR 2022. Values below are the commonly used defaults from the
+# paper / Anomalib and MUST be reviewed before the baseline is implemented.
+
+model:
+  name: patchcore
+  backbone: wide_resnet50_2
+  layers: [layer2, layer3]
+  pre_trained: true
+  coreset_sampling_ratio: 0.1
+  num_neighbors: 9
+
+input:
+  image_size: [256, 256]
+  center_crop: [224, 224]
+  normalization: imagenet
+
+runtime:
+  device: auto        # auto | cpu | cuda
+  batch_size: 32
+  num_workers: 4

@@ -1,0 +1,61 @@
+# ---- Dataset (never commit; licensed CC BY-NC-SA 4.0, ~GBs)
+/Dataset/
+/data/
+*.tar.xz
+*.tar.gz
+*.zip
+
+# ---- Model artifacts
+/checkpoints/*
+!/checkpoints/.gitkeep
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.faiss
+*.npy
+*.npz
+lightning_logs/
+wandb/
+mlruns/
+
+# ---- Generated results (reproducible via scripts/)
+/results/*
+!/results/.gitkeep
+
+# ---- Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Environments
+.venv/
+venv/
+env/
+.env
+.conda/
+
+# ---- Notebooks
+.ipynb_checkpoints/
+
+# ---- Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Local tool settings
+.claude/settings.local.json
+
+claude.md
+

@@ -1,0 +1,68 @@
+# Dataset configuration.
+#
+# `dataset_root` is resolved relative to the project root (the folder that
+# contains `configs/`) unless it is absolute. It can be overridden with the
+# QARS_DATASET_ROOT environment variable or the `--root` CLI flag (e.g. on Colab).
+#
+# Both benchmarks currently live side by side in the same physical folder.
+# Each benchmark has its own adapter and its own protocol; they are never mixed.
+
+dataset_root: Dataset
+
+benchmarks:
+  mvtec_ad1:
+    adapter: mvtec_ad1
+    citation: >-
+      Bergmann, Fauser, Sattlegger, Steger. "A Comprehensive Real-World Dataset
+      for Unsupervised Anomaly Detection." CVPR 2019. (Dataset readme.txt)
+    license: CC BY-NC-SA 4.0
+    # Category manifest. Verified against the directory structure on 2026-12-23.
+    categories:
+      - bottle
+      - cable
+      - capsule
+      - carpet
+      - grid
+      - hazelnut
+      - leather
+      - metal_nut
+      - pill
+      - screw
+      - tile
+      - toothbrush
+      - transistor
+      - wood
+      - zipper
+
+  mvtec_ad2:
+    adapter: mvtec_ad2
+    citation: >-
+      Heckler-Kram et al. "The MVTec AD 2 Dataset: Advanced Scenarios for
+      Unsupervised Anomaly Detection." arXiv:2503.21622 (2025).
+    license: CC BY-NC-SA 4.0
+    # Categories present locally (2 of the 8 official AD 2 categories).
+    categories:
+      - can
+      - sheet_metal
+    # For reference only: the full official category list (paper, Table IV).
+    # Not present locally: fabric, fruit_jelly, rice, vial, wallplugs, walnuts.
+    official_categories:
+      - can
+      - fabric
+      - fruit_jelly
+      - rice
+      - sheet_metal
+      - vial
+      - wallplugs
+      - walnuts
+    # Lighting conditions encoded as filename suffixes (<id>_<condition>.png).
+    # Training/validation contain `regular` only. `mixed` = randomly chosen
+    # seen/unseen lighting per image (test_private_mixed).
+    conditions:
+      - regular
+      - overexposed
+      - underexposed
+      - shift_1
+      - shift_2
+      - shift_3
+      - mixed

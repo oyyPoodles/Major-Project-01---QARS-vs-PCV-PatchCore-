@@ -1,0 +1,25 @@
+# Experiment configuration — PLACEHOLDER (no experiments have been run).
+
+experiment:
+  name: dataset_inspection
+  seed: 42
+  output_dir: results
+  checkpoint_dir: checkpoints
+
+# Benchmark selection. Each entry is "<benchmark>" or "<benchmark>/<category>".
+# Benchmarks are always evaluated independently (never pooled).
+selection:
+  - mvtec_ad1
+  - mvtec_ad2
+
+evaluation:
+  metrics:
+    - image_auroc
+    - pixel_auroc
+    - aupro            # MVTec AD 1: FPR limit 0.30; MVTec AD 2 paper: 0.05 (primary)
+    - risk_coverage
+    - human_review_workload
+    - compute_cost
+  # MVTec AD 2 test_private / test_private_mixed have no public labels;
+  # local metrics can only be computed on test_public.
+  mvtec_ad2_local_eval_split: test_public

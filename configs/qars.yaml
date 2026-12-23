@@ -1,0 +1,26 @@
+# QARS (Quality-Aware Reliability Scoring) — PLACEHOLDER (not implemented yet).
+#
+# QARS is OUR PROPOSED method (not an established published method). It follows
+# the research proposal: image-quality indicators + prediction stability ->
+# reliability score -> flag uncertain predictions -> recommend human inspection.
+#
+# The reliability score is NOT calibrated. Do not interpret it as a probability
+# until calibration experiments have been run and reported.
+
+quality_indicators:
+  - sharpness_laplacian_var
+  - brightness_mean
+  - contrast_rms
+  - noise_estimate
+  - exposure_clipping
+
+stability:
+  num_perturbations: 8
+  perturbations: [gaussian_noise, brightness, small_shift]
+
+fusion:
+  method: weighted_sum      # hypothesis; to be compared in ablations
+  weights: null             # to be fitted on validation data only
+
+decision:
+  review_budget: [0.05, 0.10, 0.20, 0.30]   # fraction routed to human review
