@@ -9,7 +9,7 @@ The model core is Anomalib 2.9.1 `PatchcoreModel` (`src/models/patchcore.py` wra
 
 | Component | Setting |
 |---|---|
-| Backbone | Wide-ResNet-50-2, ImageNet weights (timm), frozen |
+| Backbone | Wide-ResNet-50-2 with the original torchvision ImageNet weights (`timm: wide_resnet50_2.tv_in1k`), frozen. A bare `wide_resnet50_2` in timm would load different, re-trained `racm_in1k` weights, so the tag is pinned. |
 | Features | layer2 + layer3, 3×3 local average pooling, layer3 upsampled to the layer2 grid, concatenated: 1536-d per patch, stride 8 |
 | Memory bank | greedy k-center coreset on sparse-random-projected features (Anomalib `KCenterGreedy`), ratio 0.1 |
 | Patch score | Euclidean distance to the nearest memory-bank entry |
@@ -110,3 +110,35 @@ Memory banks go to `checkpoints/patchcore/<experiment>/<benchmark>/<category>.pt
   method has not been measured.
 - Peak RSS is the process-lifetime peak (Windows `peak_wset`, Linux `ru_maxrss`). It
   includes the Python and library baseline and is not isolated per phase.
+
+## Phase 7 changes (Colab GPU execution)
+
+These change execution only. The method, protocol and metrics are unchanged. Details are in
+`docs/colab_guide.md`.
+
+- **Coreset on the GPU.** `PatchCore._coreset` runs anomalib's KCenterGreedy on the model device,
+  and falls back to the CPU on GPU out-of-memory. The device used is recorded as
+  `fit.extra.coreset_device`.
+  - GPU and CPU runs are not bitwise identical: the random start index comes from the device RNG,
+    and reductions differ.
+  - Therefore one experiment must not mix devices. Checkpoints store `device_type`, and reuse
+    across device types is refused.
+- **Precision.** TF32 is disabled by default (`runtime.allow_tf32: false`). The setting is
+  recorded and is part of the config hash.
+- **Config hash.** A hash covers every result-affecting setting: benchmark, seed, model, input,
+  evaluation (except figures and the map cache), debug, and TF32. It is stored in
+  `metadata.json`, the checkpoints and `COMPLETE.json`. Completed categories with a different
+  hash block a run, so any configuration change needs a new experiment name.
+- **No overwrite.**
+  - `COMPLETE.json` is written last. Completed categories are skipped.
+  - Partial folders are archived, never deleted.
+  - Checkpoints are written atomically.
+- **Debug isolation.** `--max-images` runs go to `<results>/smoke/` and `<checkpoints>/smoke/`.
+- **Roots.** `QARS_RESULTS_ROOT`, `QARS_CHECKPOINT_ROOT` and `QARS_SCRATCH_ROOT` (the
+  full-resolution map cache, kept off Drive) are read in addition to `QARS_DATASET_ROOT`.
+- **Monitoring.** `run_status.jsonl` and `failures.jsonl` are kept per experiment, and CUDA
+  memory snapshots are stored in `metadata.json`.
+- **AD 2 candidate cap.** It remains `max_candidate_patches: 200000` for A/B/C. This is a
+  documented deviation from the original procedure.
+- **Phase 6 pilot outputs.** They lack `COMPLETE.json` and are never aggregated as benchmark
+  results.

@@ -22,7 +22,9 @@ Thresholds for confusion matrices (always named explicitly in the outputs):
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
+import os
 import logging
 import shutil
 import time
@@ -52,7 +54,13 @@ from src.models.input_pipeline import MergedPrediction, TileView, build_view
 from src.models.patchcore import FitReport, PatchCore, PatchCoreConfig
 from src.utils.device import get_device
 from src.utils.environment import collect_environment
-from src.utils.profiling import cuda_peak_mb, cuda_reset_peak, process_peak_rss_mb, timed
+from src.utils.profiling import (
+    cuda_memory_snapshot,
+    cuda_peak_mb,
+    cuda_reset_peak,
+    process_peak_rss_mb,
+    timed,
+)
 from src.utils.seed import set_seed
 
 log = logging.getLogger(__name__)
@@ -86,6 +94,30 @@ def load_experiment_config(path: Path | str) -> dict:
     cfg = deep_merge(base, exp)
     cfg.setdefault("experiment", {})["config_path"] = str(Path(path))
     return cfg
+
+
+COMPLETE_MARKER = "COMPLETE.json"
+_HASH_EXCLUDE_EVAL = ("figures", "map_cache")   # do not affect any reported number
+
+
+def config_hash(cfg: dict) -> str:
+    """Hash of every setting that can change results (not runtime/device/paths).
+    Used to refuse mixing configurations inside one experiment folder."""
+    relevant = {
+        "benchmark": cfg.get("benchmark"),
+        "seed": cfg.get("seed"),
+        "model": cfg.get("model"),
+        "input": cfg.get("input"),
+        "evaluation": {k: v for k, v in (cfg.get("evaluation") or {}).items() if k not in _HASH_EXCLUDE_EVAL},
+        "debug": cfg.get("debug"),
+        "allow_tf32": bool((cfg.get("runtime") or {}).get("allow_tf32", False)),
+    }
+    blob = json.dumps(relevant, sort_keys=True, default=str).encode()
+    return hashlib.sha256(blob).hexdigest()[:16]
+
+
+def is_complete(category_dir: Path) -> bool:
+    return (category_dir / COMPLETE_MARKER).is_file()
 
 
 # ================================================================ map storage
@@ -123,6 +155,15 @@ class MapStore:
 
 
 # ================================================================ data streaming
+def _evenly_spaced(records: list, n: int) -> list:
+    """Deterministic subset of size n spread over the (sorted) list, so a debug
+    subset of test_public still contains normal and anomalous images of several conditions."""
+    if n >= len(records):
+        return list(records)
+    idx = np.linspace(0, len(records) - 1, n).round().astype(int)
+    return [records[i] for i in sorted(set(idx.tolist()))]
+
+
 def _prefetch(records: list[SampleRecord]) -> Iterator[tuple[SampleRecord, np.ndarray, float]]:
     """Yield (record, RGB image, load seconds) while decoding the next image in a thread."""
     def load(r):
@@ -190,6 +231,9 @@ class PatchCoreExperiment:
         if rt.get("num_threads"):
             torch.set_num_threads(int(rt["num_threads"]))
         self.batch_size = int(rt.get("batch_size", 8))
+        from src.utils.cuda_check import configure_precision
+
+        self.precision = configure_precision(bool(rt.get("allow_tf32", False)))
         self.seed = int(cfg.get("seed", exp.get("seed", 42)))
 
     # --------------------------------------------------------------- helpers
@@ -206,7 +250,21 @@ class PatchCoreExperiment:
         bench = cfg["benchmark"]
         proto = PROTOCOLS[bench]
         out_dir = self.output_root / bench / category
+        chash = config_hash(cfg)
+        if is_complete(out_dir):                    # never overwrite completed results
+            done = json.loads((out_dir / COMPLETE_MARKER).read_text())
+            if done.get("config_hash") != chash:
+                raise RuntimeError(f"{out_dir} holds a COMPLETED result with config hash "
+                                   f"{done.get('config_hash')} != current {chash}. Use a new experiment name.")
+            log.info("skip %s/%s: already complete (%s)", bench, category, out_dir)
+            return summary_row(json.loads((out_dir / "metadata.json").read_text()),
+                               json.loads((out_dir / "metrics.json").read_text())) | {"skipped": True}
+        if out_dir.exists() and any(out_dir.iterdir()):   # partial result of a crashed run: keep, do not delete
+            archived = out_dir.with_name(f"{category}__incomplete_{time.strftime('%Y%m%d-%H%M%S')}")
+            out_dir.rename(archived)
+            log.warning("archived incomplete previous run to %s", archived)
         out_dir.mkdir(parents=True, exist_ok=True)
+        cuda_start = cuda_memory_snapshot()
         eval_cfg = cfg.get("evaluation", {})
         aupro_limits = list(eval_cfg.get("aupro_fpr_limits", proto["aupro_fpr_limits"]))
         log.info("=== %s | %s/%s | device=%s ===", self.name, bench, category, self.device)
@@ -219,8 +277,8 @@ class PatchCoreExperiment:
         test = index.by_split(proto["test_split"])
         self._check_protocol(train, val, test, proto)
         limit = cfg.get("debug", {}).get("max_images_per_split")
-        if limit:   # smoke tests only; never for reported results
-            train, val, test = train[:limit], val[:limit], test[:limit]
+        if limit:   # DEBUG / verification only; never for reported results
+            train, val, test = (_evenly_spaced(x, limit) for x in (train, val, test))
 
         set_seed(self.seed)
         view = build_view(cfg["input"])
@@ -232,9 +290,12 @@ class PatchCoreExperiment:
         if self.reuse_checkpoint and ckpt_path.is_file():
             model = PatchCore.load(ckpt_path, self.device, pre_trained=mcfg.pre_trained)
             saved = torch.load(ckpt_path, map_location="cpu", weights_only=True)["extra"]
-            if saved.get("input") != view.describe() or model.config.to_dict() != mcfg.to_dict() \
-                    or saved.get("seed") != self.seed or saved.get("debug_limit") != limit:
+            if saved.get("config_hash") != chash or saved.get("input") != view.describe() \
+                    or model.config.to_dict() != mcfg.to_dict() or saved.get("debug_limit") != limit:
                 raise RuntimeError(f"checkpoint {ckpt_path} was built with a different configuration")
+            if saved.get("device_type") != torch.device(self.device).type:
+                raise RuntimeError(f"checkpoint {ckpt_path} was built on {saved.get('device_type')}, "
+                                   f"not {self.device}; refusing to mix devices in one experiment")
             fit = FitReport(**saved["fit"])
             t_fit, fit_peak_rss, fit_peak_cuda = {"seconds": 0.0, "reused_checkpoint": str(ckpt_path)}, None, None
             log.info("reusing memory bank from %s (%d entries)", ckpt_path, model.memory_bank_size)
@@ -252,7 +313,8 @@ class PatchCoreExperiment:
                      fit.n_units, fit.n_patches_total, fit.n_candidates, fit.memory_bank_size, t_fit["seconds"])
             if cfg.get("save_checkpoint", True) or self.fit_only:
                 model.save(ckpt_path, extra={"fit": asdict(fit), "input": view.describe(), "seed": self.seed,
-                                             "debug_limit": limit})
+                                             "debug_limit": limit, "config_hash": chash,
+                                             "device_type": torch.device(self.device).type})
         if self.fit_only:
             return {"experiment": self.name, "benchmark": bench, "category": category,
                     "memory_bank_size": fit.memory_bank_size, "fit_s": t_fit["seconds"],
@@ -271,7 +333,11 @@ class PatchCoreExperiment:
         val_scores = np.array([r["score"] for r in val_rows]) if val_rows else np.array([])
 
         # ---------------- test inference
-        stores = {m: MapStore(out_dir / "_map_cache" / m if eval_cfg.get("map_cache", "memory") == "disk"
+        # full-resolution map cache: $QARS_SCRATCH_ROOT (local VM disk on Colab), never Drive results
+        scratch = os.environ.get("QARS_SCRATCH_ROOT")
+        cache_dir = (Path(scratch) / "map_cache" / self.name / bench / category) if scratch \
+            else out_dir / "_map_cache"
+        stores = {m: MapStore(cache_dir / m if eval_cfg.get("map_cache", "memory") == "disk"
                               else None) for m in modes}
         rows, tile_rows = [], []
         bar = self._bar(len(test), f"{category} test")
@@ -303,22 +369,24 @@ class PatchCoreExperiment:
         if len(val_scores):
             thr_img = {"val_mean_plus_3std": float(val_scores.mean() + k * val_scores.std()), **thr_img}
 
-        # ---------------- metrics
-        metrics = self._evaluate(df, test, stores, modes, aupro_limits, thr_img, val_pix, k, proto, eval_cfg)
-        metrics.update({"benchmark": bench, "category": category, "experiment": self.name,
-                        "primary_map_mode": modes[0], "aupro_fpr_limits": aupro_limits})
-
-        # ---------------- figures
-        if eval_cfg.get("figures", True):
-            self._figures(df, test, stores, modes[0], metrics, val_scores, out_dir, proto)
-
-        for s in stores.values():
-            s.cleanup()
+        # ---------------- metrics + figures (map cache always removed afterwards)
+        try:
+            metrics = self._evaluate(df, test, stores, modes, aupro_limits, thr_img, val_pix, k, proto,
+                                     eval_cfg)
+            metrics.update({"benchmark": bench, "category": category, "experiment": self.name,
+                            "primary_map_mode": modes[0], "aupro_fpr_limits": aupro_limits})
+            if eval_cfg.get("figures", True):
+                self._figures(df, test, stores, modes[0], metrics, val_scores, out_dir, proto)
+        finally:
+            for s in stores.values():
+                s.cleanup()
+            shutil.rmtree(cache_dir, ignore_errors=True)
 
         # ---------------- write
         meta = {
-            "experiment": self.name, "benchmark": bench, "category": category,
-            "protocol": proto, "seed": self.seed, "device": self.device,
+            "experiment": self.name, "benchmark": bench, "category": category, "config_hash": chash,
+            "protocol": proto, "seed": self.seed, "device": self.device, "precision": self.precision,
+            "cuda_memory_snapshot": {"start": cuda_start, "end": cuda_memory_snapshot()},
             "input": view.describe(), "model": mcfg.to_dict(),
             "config_resolved": cfg,
             "data": {"n_train": len(train), "n_val": len(val), "n_test": len(test),
@@ -348,6 +416,10 @@ class PatchCoreExperiment:
         if tile_rows:
             pd.DataFrame(tile_rows).to_csv(out_dir / "tiles.csv", index=False)
         summary = summary_row(meta, metrics)
+        # marker written LAST: its presence means every output above is complete
+        _dump_json({"config_hash": chash, "finished_at": meta["finished_at"], "device": self.device,
+                    "files": sorted(p.relative_to(out_dir).as_posix() for p in out_dir.rglob("*") if p.is_file())},
+                   out_dir / COMPLETE_MARKER)
         log.info("result: %s", json.dumps(summary))
         return summary
 
@@ -495,7 +567,7 @@ def summary_row(meta: dict, metrics: dict) -> dict:
         "infer_s_per_image": meta["timing_s"]["test_inference_per_image_mean"],
         "peak_rss_mb": meta["memory_mb"]["process_peak_rss_end"],
         "cuda_peak_mb": meta["memory_mb"]["cuda_peak_inference"],
-        "device": meta["device"], "seed": meta["seed"],
+        "device": meta["device"], "seed": meta["seed"], "config_hash": meta.get("config_hash"),
     }
 
 

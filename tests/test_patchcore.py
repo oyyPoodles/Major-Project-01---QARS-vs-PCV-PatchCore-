@@ -101,5 +101,13 @@ def test_cuda_execution(train_x):
     pc = make(device="cuda", coreset_sampling_ratio=0.2)
     pc.fit(batches(train_x), [(64, 64)] * 6)
     assert pc.model.memory_bank.device.type == "cuda"
+    rep = pc.fit(batches(train_x), [(64, 64)] * 6)
+    assert rep.extra["coreset_device"] == "cuda"              # coreset selection ran on the GPU
     scores, maps = pc.predict(train_x[:2])
     assert scores.shape == (2,) and np.isfinite(maps).all()
+
+
+def test_coreset_reports_device(train_x):
+    pc = make(coreset_sampling_ratio=0.2)
+    rep = pc.fit(batches(train_x), [(64, 64)] * 6)
+    assert rep.extra["coreset_device"] == "cpu"

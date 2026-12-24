@@ -42,7 +42,7 @@ log = logging.getLogger(__name__)
 
 @dataclass
 class PatchCoreConfig:
-    backbone: str = "wide_resnet50_2"
+    backbone: str = "wide_resnet50_2.tv_in1k"   # torchvision ImageNet weights (paper)
     layers: tuple[str, ...] = ("layer2", "layer3")
     pre_trained: bool = True
     coreset_sampling_ratio: float = 0.1
@@ -146,6 +146,8 @@ class PatchCore:
                 rep.feature_dim = emb.shape[-1]
                 candidates = torch.empty((rep.n_candidates, rep.feature_dim), dtype=torch.float32)
             for b in range(emb.shape[0]):
+                if unit_i >= len(keep):
+                    raise RuntimeError(f"unit stream mismatch: more than {len(keep)} units yielded")
                 n_keep = keep[unit_i]
                 rows = emb[b]
                 if n_keep < rows.shape[0]:
@@ -161,7 +163,10 @@ class PatchCore:
         rep.feature_extraction_s = time.perf_counter() - t0
 
         t0 = time.perf_counter()
-        self.set_memory_bank(self._coreset(candidates, cfg.coreset_sampling_ratio))
+        bank, rep.extra["coreset_device"] = self._coreset(candidates, cfg.coreset_sampling_ratio, self.device)
+        self.set_memory_bank(bank)
+        if self.device.type == "cuda":
+            torch.cuda.synchronize()
         rep.coreset_s = time.perf_counter() - t0
         del candidates
         rep.memory_bank_size = int(self.model.memory_bank.shape[0])
@@ -170,12 +175,29 @@ class PatchCore:
         return rep
 
     @staticmethod
-    def _coreset(candidates: torch.Tensor, ratio: float) -> torch.Tensor:
+    def _coreset(candidates: torch.Tensor, ratio: float,
+                 device: torch.device | str = "cpu") -> tuple[torch.Tensor, str]:
+        """k-center-greedy coreset (Anomalib). Runs on ``device`` (GPU on Colab: the
+        greedy loop is O(coreset x candidates) and dominates CPU fit time); falls back
+        to CPU if the candidate matrix does not fit in GPU memory. Returns (bank, device used).
+
+        Note: CPU and CUDA runs are not bitwise identical (device-specific RNG for the
+        random start index, cuBLAS reductions); the device is recorded in the fit report."""
         from anomalib.models.components import KCenterGreedy
 
         if ratio >= 1.0:
-            return candidates.clone()
-        return KCenterGreedy(embedding=candidates, sampling_ratio=ratio).sample_coreset()
+            return candidates.clone(), "none (ratio>=1)"
+        device = torch.device(device)
+        if device.type == "cuda":
+            try:
+                on_dev = candidates.to(device)
+                bank = KCenterGreedy(embedding=on_dev, sampling_ratio=ratio).sample_coreset()
+                del on_dev
+                return bank, "cuda"
+            except torch.cuda.OutOfMemoryError:
+                log.warning("coreset candidates do not fit in GPU memory; falling back to CPU")
+                torch.cuda.empty_cache()
+        return KCenterGreedy(embedding=candidates, sampling_ratio=ratio).sample_coreset(), "cpu"
 
     def set_memory_bank(self, bank: torch.Tensor) -> None:
         self.model.memory_bank = bank.to(self.device, dtype=torch.float32).contiguous()
@@ -197,8 +219,10 @@ class PatchCore:
     def save(self, path: Path | str, extra: Optional[dict] = None) -> None:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(path.suffix + ".partial")        # atomic: no half-written checkpoint
         torch.save({"memory_bank": self.model.memory_bank.cpu(), "config": self.config.to_dict(),
-                    "extra": extra or {}}, path)
+                    "extra": extra or {}}, tmp)
+        tmp.replace(path)
 
     @classmethod
     def load(cls, path: Path | str, device: str = "cpu", pre_trained: Optional[bool] = None) -> "PatchCore":

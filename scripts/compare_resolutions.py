@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,7 +26,7 @@ def load(exp_root: Path, exp: str, bench: str) -> list[tuple[str, dict, dict]]:
     out = []
     for meta_p in sorted((exp_root / exp / bench).glob("*/metadata.json")):
         met_p = meta_p.with_name("metrics.json")
-        if met_p.is_file():
+        if met_p.is_file() and (meta_p.parent / "COMPLETE.json").is_file():   # completed runs only
             out.append((meta_p.parent.name, json.loads(meta_p.read_text()), json.loads(met_p.read_text())))
     return out
 
@@ -34,7 +35,8 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--experiments", nargs="+", default=DEFAULT_EXPS)
     p.add_argument("--benchmark", default="mvtec_ad2")
-    p.add_argument("--results-root", type=Path, default=PROJECT_ROOT / "results" / "patchcore")
+    p.add_argument("--results-root", type=Path,
+                   default=Path(os.environ.get("QARS_RESULTS_ROOT", PROJECT_ROOT / "results")) / "patchcore")
     p.add_argument("--output", type=Path, default=None)
     args = p.parse_args(argv)
     out_dir = args.output or args.results_root / "resolution_comparison"
@@ -65,7 +67,8 @@ def main(argv=None) -> int:
                     "infer_s_per_image": meta["timing_s"]["test_inference_per_image_mean"],
                     "peak_rss_mb": meta["memory_mb"]["process_peak_rss_end"],
                     "cuda_peak_inference_mb": meta["memory_mb"]["cuda_peak_inference"],
-                    "device": meta["device"],
+                    "device": meta["device"], "config_hash": meta.get("config_hash"),
+                    "max_candidate_patches": meta["model"].get("max_candidate_patches"),
                 })
                 for g, v in groups.items():
                     if g.startswith("_") or g == "all":

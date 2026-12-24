@@ -32,6 +32,21 @@ def git_commit(root: Path) -> str | None:
         return None
 
 
+def git_dirty(root: Path) -> bool | None:
+    """Read-only: True if the working tree has uncommitted changes."""
+    try:
+        r = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, timeout=10)
+        return (r.stdout.strip() != "") if r.returncode == 0 else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def code_version_file(root: Path) -> str | None:
+    """CODE_VERSION.txt written by scripts/pack_code.py (code copied without .git)."""
+    p = Path(root) / "CODE_VERSION.txt"
+    return p.read_text().strip() if p.is_file() else None
+
+
 def collect_environment(root: Path | None = None) -> dict:
     env = {
         "python": sys.version.split()[0],
@@ -45,6 +60,8 @@ def collect_environment(root: Path | None = None) -> dict:
         "gpu_name": None,
         "torch_num_threads": None,
         "git_commit": git_commit(root) if root else None,
+        "git_dirty": git_dirty(root) if root else None,
+        "code_version_file": code_version_file(root) if root else None,
     }
     try:
         import torch

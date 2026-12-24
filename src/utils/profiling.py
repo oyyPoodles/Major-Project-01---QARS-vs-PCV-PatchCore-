@@ -79,3 +79,20 @@ def timed() -> Iterator[dict]:
     finally:
         cuda_sync()
         out["seconds"] = time.perf_counter() - t0
+
+
+def cuda_memory_snapshot() -> Optional[dict]:
+    """Free/total device memory and allocator statistics (MB); None without CUDA."""
+    try:
+        import torch
+
+        if not torch.cuda.is_available():
+            return None
+        free, total = torch.cuda.mem_get_info()
+        return {"free_mb": free / 2 ** 20, "total_mb": total / 2 ** 20,
+                "allocated_mb": torch.cuda.memory_allocated() / 2 ** 20,
+                "reserved_mb": torch.cuda.memory_reserved() / 2 ** 20,
+                "max_allocated_mb": torch.cuda.max_memory_allocated() / 2 ** 20,
+                "max_reserved_mb": torch.cuda.max_memory_reserved() / 2 ** 20}
+    except ImportError:
+        return None

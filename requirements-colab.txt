@@ -1,0 +1,38 @@
+# Google Colab (CUDA) dependencies for the PatchCore baseline.
+# The Windows/CPU environment keeps using requirements.txt + .venv; this file does not affect it.
+#
+# torch / torchvision are NOT listed: Colab ships a CUDA build matched to its driver.
+# Install with the preinstalled CUDA torch frozen as a constraint so pip cannot replace it
+# with a CPU wheel (notebooks/colab_patchcore.ipynb does this):
+#     pip freeze | grep -iE "^(torch|torchvision|torchaudio)==" > /content/torch-constraints.txt
+#     pip install -r requirements-colab.txt -c /content/torch-constraints.txt
+# anomalib 2.9.1 needs torch >= 2.10. If Colab's torch is older, the notebook installs the
+# CUDA wheels torch==2.16.0 / torchvision==0.29.2 (same versions as the CPU environment)
+# and scripts/check_environment.py --require-cuda must pass before any run.
+#
+# FAISS: deliberately not used. PatchCore's nearest-neighbour search stays Anomalib's exact
+# torch.cdist/matmul on the GPU (memory banks here are <= ~10^5 x 1536, which fits a T4/L4);
+# FAISS would add a second, approximate (IVF/PQ) or differently-reduced code path and a
+# CUDA-version-specific wheel, changing scores relative to the CPU pilot for no benefit.
+
+# ---- model stack: exact pins (identical to requirements.txt)
+anomalib==2.9.1
+timm==1.0.32
+lightning==2.6.6
+torchmetrics==1.9.0
+kornia==0.9.2
+pillow==13.0.0           # anomalib 2.9.1 requires pillow >= 13
+
+# ---- numerics / IO: exact pins (identical to requirements.txt)
+numpy==2.4.6
+scipy==1.17.1
+pandas==3.1.2
+scikit-learn==1.9.1
+scikit-image==0.26.0
+opencv-python-headless==5.1.0.95
+matplotlib==3.11.2
+seaborn==0.13.2
+PyYAML==6.0.5
+tqdm==4.70.2
+psutil==7.2.2
+pytest==9.2.0

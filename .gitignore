@@ -59,3 +59,7 @@ desktop.ini
 
 claude.md
 
+
+# ---- Dataset archives for Drive upload (scripts/pack_dataset.py)
+/dataset_archives/
+/CODE_VERSION.txt

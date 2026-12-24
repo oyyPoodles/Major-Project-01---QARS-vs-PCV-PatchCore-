@@ -86,9 +86,9 @@ def config(bench, input_cfg, extra=None):
     return deep_merge(deep_merge(base, over), extra or {})
 
 
-def run(tmp_path, bench, cats, cfg, **kw):
+def run(tmp_path, bench, cats, cfg, out="out", **kw):
     reg = DatasetRegistry(tmp_path / "ds", {bench: cats})
-    exp = PatchCoreExperiment(cfg, reg, output_root=tmp_path / "out", checkpoint_root=tmp_path / "ckpt",
+    exp = PatchCoreExperiment(cfg, reg, output_root=tmp_path / out, checkpoint_root=tmp_path / "ckpt",
                               progress=False, **kw)
     return exp, exp.run_category(cats[0])
 
@@ -131,7 +131,7 @@ def test_reuse_checkpoint_reproduces_metrics(tmp_path):
     torch.manual_seed(0)
     exp, s1 = run(tmp_path, "mvtec_ad2", ["gizmo"], cfg)
     torch.manual_seed(0)                                     # identical random backbone
-    exp2, s2 = run(tmp_path, "mvtec_ad2", ["gizmo"], cfg, reuse_checkpoint=True)
+    exp2, s2 = run(tmp_path, "mvtec_ad2", ["gizmo"], cfg, out="out2", reuse_checkpoint=True)
     assert s1["image_auroc"] == s2["image_auroc"] and s1["aupro@0.05"] == s2["aupro@0.05"]
     meta = json.loads((exp2.output_root / "mvtec_ad2/gizmo/metadata.json").read_text())
     assert meta["timing_s"]["fit_reused_checkpoint"]
@@ -155,3 +155,86 @@ def test_refuses_dataset_with_issues(tmp_path, ad2_root):
     exp = PatchCoreExperiment(cfg, reg, output_root=tmp_path / "o", checkpoint_root=tmp_path / "c", progress=False)
     with pytest.raises(RuntimeError, match="indexing issues"):
         exp.run_category("gizmo")
+
+
+# ------------------------------------------------ execution management (Phase 7)
+def _ad1_cfg(extra=None):
+    return config("mvtec_ad1", {"mode": "resize", "size": [64, 64]},
+                  deep_merge({"evaluation": {"map_cache": "memory", "figures": False}}, extra or {}))
+
+
+def test_completed_category_is_never_overwritten(tmp_path):
+    build_ad1(tmp_path / "ds")
+    exp, s1 = run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg())
+    out = exp.output_root / "mvtec_ad1" / "widget"
+    marker = json.loads((out / "COMPLETE.json").read_text())
+    assert marker["config_hash"] and "metrics.json" in marker["files"]
+    before = (out / "metrics.json").stat().st_mtime_ns
+    _, s2 = run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg())          # resume: skipped, untouched
+    assert s2["skipped"] and (out / "metrics.json").stat().st_mtime_ns == before
+    assert s2["image_auroc"] == s1["image_auroc"]
+
+
+def test_completed_category_with_other_config_is_refused(tmp_path):
+    build_ad1(tmp_path / "ds")
+    run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg())
+    with pytest.raises(RuntimeError, match="config hash"):
+        run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg({"model": {"num_neighbors": 1}}))
+
+
+def test_incomplete_run_is_archived_not_deleted(tmp_path):
+    build_ad1(tmp_path / "ds")
+    stale = tmp_path / "out" / "smoke" / "mvtec_ad1" / "widget"   # <out>/<experiment>/<bench>/<cat>
+    stale.mkdir(parents=True)
+    (stale / "metadata.json").write_text("{}")              # crashed earlier: no COMPLETE marker
+    exp, _ = run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg())
+    archived = list(stale.parent.glob("widget__incomplete_*"))
+    assert len(archived) == 1 and (archived[0] / "metadata.json").read_text() == "{}"
+    assert (stale / "COMPLETE.json").is_file()
+
+
+def test_config_hash_ignores_runtime_but_not_model():
+    from src.experiments.patchcore_runner import config_hash
+
+    a = _ad1_cfg()
+    assert config_hash(a) == config_hash(deep_merge(a, {"runtime": {"device": "cuda", "batch_size": 32}}))
+    assert config_hash(a) == config_hash(deep_merge(a, {"evaluation": {"figures": True}}))
+    assert config_hash(a) != config_hash(deep_merge(a, {"model": {"coreset_sampling_ratio": 0.01}}))
+    assert config_hash(a) != config_hash(deep_merge(a, {"runtime": {"allow_tf32": True}}))
+
+
+def test_checkpoint_from_other_device_type_is_refused(tmp_path):
+    import torch
+
+    build_ad1(tmp_path / "ds")
+    exp, _ = run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg())
+    ckpt = next((tmp_path / "ckpt").rglob("widget.pt"))
+    blob = torch.load(ckpt, map_location="cpu", weights_only=True)
+    blob["extra"]["device_type"] = "cuda"
+    torch.save(blob, ckpt)
+    with pytest.raises(RuntimeError, match="refusing to mix devices"):
+        run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg(), out="out_b", reuse_checkpoint=True)
+
+
+def _load_script(name):
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_summary_and_aggregate_use_completed_only(tmp_path):
+    build_ad1(tmp_path / "ds")
+    exp, _ = run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg())
+    agg, cli = _load_script("aggregate_results"), _load_script("run_patchcore")
+    rows = agg.collect(tmp_path / "out", "smoke", "mvtec_ad1")
+    assert len(rows) == 1 and rows[0]["primary_map_mode"] and "aupro@0.3" in rows[0]
+    assert cli.completed_hashes(exp.output_root) == {"mvtec_ad1/widget": rows[0]["config_hash"]}
+    assert len(cli.rebuild_summary(exp.output_root)) == 1
+    (exp.output_root / "mvtec_ad1/widget/COMPLETE.json").unlink()
+    assert agg.collect(tmp_path / "out", "smoke", "mvtec_ad1") == []
+    assert cli.rebuild_summary(exp.output_root) is None

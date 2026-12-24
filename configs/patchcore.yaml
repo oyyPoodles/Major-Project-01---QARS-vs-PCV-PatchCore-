@@ -4,7 +4,9 @@
 seed: 42
 
 model:
-  backbone: wide_resnet50_2     # timm name; ImageNet weights
+  # timm "model.tag". tv_in1k = original torchvision ImageNet weights used by the PatchCore paper.
+  # (A bare "wide_resnet50_2" would load timm's different "racm_in1k" re-trained weights.)
+  backbone: wide_resnet50_2.tv_in1k
   layers: [layer2, layer3]
   pre_trained: true
   coreset_sampling_ratio: 0.1   # fraction of coreset CANDIDATES kept in the memory bank
@@ -19,6 +21,7 @@ runtime:
   device: auto                  # auto | cpu | cuda
   batch_size: 8
   num_threads: null             # CPU threads for torch (null = torch default)
+  allow_tf32: false             # false = full FP32 on Ampere+ GPUs (same precision as T4/CPU)
 
 evaluation:
   map_cache: memory             # memory | disk (disk for full-resolution MVTec AD 2 maps)
