@@ -3,7 +3,7 @@
 Categories run SEQUENTIALLY, one at a time. Safe to re-run after a crash or a
 Colab disconnect:
 * a category with a COMPLETE.json marker is skipped (results are never overwritten);
-* a partial category folder is archived as <category>__incomplete_<timestamp>;
+* a partial category folder is archived as <category>__archived_<timestamp>;
 * with --reuse-checkpoint a saved memory bank (same config hash, same device type)
   is reused instead of refitting;
 * an experiment folder whose completed categories used a different configuration

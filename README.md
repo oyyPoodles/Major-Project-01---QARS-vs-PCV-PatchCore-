@@ -51,6 +51,11 @@ python scripts/run_patchcore.py --experiment configs/experiments/ad2_patchcore_t
 python scripts/compare_resolutions.py                    # aggregate measured A/B/C results
 python scripts/aggregate_results.py                      # AD 1 / AD 2 tables from COMPLETED runs
 
+# Local CPU execution (docs/cpu_execution.md): same method configs + execution-only overlay
+python scripts/run_patchcore.py --experiment configs/experiments/ad1_patchcore_256.yaml --categories bottle --runtime configs/runtime/cpu_local.yaml
+python scripts/profile_cpu.py --experiment configs/experiments/ad1_patchcore_256.yaml --category bottle   # CPU/RAM/kNN profile
+python scripts/compare_runs.py --a <run_dir_a> --b <run_dir_b>             # metric/score/timing comparison
+
 # Colab / GPU support
 python scripts/check_environment.py --require-cuda       # runtime CUDA validation (JSON record)
 python scripts/gpu_smoke_test.py                         # GPU smoke test on real images (results/smoke/)

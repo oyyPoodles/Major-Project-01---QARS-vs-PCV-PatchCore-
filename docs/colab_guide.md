@@ -140,7 +140,7 @@ Suggested order:
 |---|---|
 | Category has `COMPLETE.json` (written last, after all outputs) | Skipped; nothing is rewritten |
 | Completed category used a different config hash | The script refuses to run. Use a new experiment name for any config change |
-| Category folder exists without `COMPLETE.json` (crashed run) | Archived as `<cat>__incomplete_<timestamp>`, never deleted; the category reruns |
+| Category folder exists without `COMPLETE.json` (crashed run) | Archived as `<cat>__archived_<timestamp>`, never deleted; the category reruns |
 | `--reuse-checkpoint` and a saved memory bank exists | Fit is skipped. The config hash must match and the device type must be the same (`cuda`), so CPU and GPU banks are never mixed within one experiment |
 
 Checkpoints are written atomically (`.partial`, then rename), so a disconnect cannot leave a

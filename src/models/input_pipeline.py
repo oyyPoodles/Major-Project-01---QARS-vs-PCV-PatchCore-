@@ -36,7 +36,13 @@ def to_model_tensor(img: np.ndarray) -> torch.Tensor:
         img = np.repeat(img[:, :, None], 3, axis=2)
     if img.ndim != 3 or img.shape[2] != 3:
         raise ValueError(f"expected HxW or HxWx3 image, got {img.shape}")
-    t = torch.from_numpy(np.ascontiguousarray(img)).permute(2, 0, 1).float().div_(255.0)
+    # torch.from_numpy shares memory and warns on read-only arrays (e.g. np.asarray(PIL image)).
+    # Copy only when the array is read-only or non-contiguous (tile crops); otherwise share it.
+    # Either way the caller's array is never written: .float() below allocates a new tensor
+    # and div_ acts on that tensor only.
+    if not (img.flags.writeable and img.flags.c_contiguous):
+        img = np.array(img, order="C", copy=True)
+    t = torch.from_numpy(img).permute(2, 0, 1).float().div_(255.0)
     mean = torch.tensor(IMAGENET_MEAN).view(3, 1, 1)
     std = torch.tensor(IMAGENET_STD).view(3, 1, 1)
     return (t - mean) / std

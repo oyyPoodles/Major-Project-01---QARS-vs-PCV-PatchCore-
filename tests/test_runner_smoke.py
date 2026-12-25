@@ -188,7 +188,7 @@ def test_incomplete_run_is_archived_not_deleted(tmp_path):
     stale.mkdir(parents=True)
     (stale / "metadata.json").write_text("{}")              # crashed earlier: no COMPLETE marker
     exp, _ = run(tmp_path, "mvtec_ad1", ["widget"], _ad1_cfg())
-    archived = list(stale.parent.glob("widget__incomplete_*"))
+    archived = list(stale.parent.glob("widget__archived_*"))
     assert len(archived) == 1 and (archived[0] / "metadata.json").read_text() == "{}"
     assert (stale / "COMPLETE.json").is_file()
 
@@ -238,3 +238,51 @@ def test_summary_and_aggregate_use_completed_only(tmp_path):
     (exp.output_root / "mvtec_ad1/widget/COMPLETE.json").unlink()
     assert agg.collect(tmp_path / "out", "smoke", "mvtec_ad1") == []
     assert cli.rebuild_summary(exp.output_root) is None
+
+
+# ------------------------------------------------ local CPU execution
+def test_runtime_overlay_only_allows_execution_keys(tmp_path):
+    cli = _load_script("run_patchcore")
+    ok = tmp_path / "ok.yaml"
+    ok.write_text("runtime: {device: cpu, num_threads: 4, coreset_impl: chunked_exact}\nevaluation: {map_cache: disk}\n")
+    assert cli.load_runtime_overlay(ok)["runtime"]["num_threads"] == 4
+    for bad in ("model: {coreset_sampling_ratio: 0.01}\n", "evaluation: {num_bins: 10}\n", "input: {size: [128, 128]}\n"):
+        p = tmp_path / "bad.yaml"
+        p.write_text(bad)
+        with pytest.raises(ValueError, match="not allowed"):
+            cli.load_runtime_overlay(p)
+
+
+def test_cpu_env_hides_cuda(tmp_path, monkeypatch):
+    cli = _load_script("run_patchcore")
+    ov = tmp_path / "cpu.yaml"
+    ov.write_text("runtime: {device: cpu, num_threads: 6}\n")
+    for k in ("CUDA_VISIBLE_DEVICES", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        monkeypatch.delenv(k, raising=False)
+    cli.preconfigure_env(["--runtime", str(ov)])
+    import os
+
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == "" and os.environ["OMP_NUM_THREADS"] == "6"
+
+
+def test_coreset_impl_in_hash_and_metadata(tmp_path):
+    from src.experiments.patchcore_runner import config_hash
+
+    a = _ad1_cfg()
+    b = deep_merge(a, {"runtime": {"coreset_impl": "chunked_exact"}})
+    assert config_hash(a) != config_hash(b)                 # original and optimised kept apart
+    build_ad1(tmp_path / "ds")
+    import torch
+
+    torch.manual_seed(0)
+    exp, s_a = run(tmp_path, "mvtec_ad1", ["widget"], a, out="o_a")
+    torch.manual_seed(0)
+    exp_b, s_b = run(tmp_path, "mvtec_ad1", ["widget"], b, out="o_b")
+    meta = json.loads((exp_b.output_root / "mvtec_ad1/widget/metadata.json").read_text())
+    assert meta["fit"]["extra"]["coreset_impl"] == "chunked_exact"
+    assert meta["runtime"]["coreset_impl"] == "chunked_exact" and meta["runtime"]["cuda_initialized"] is False
+    assert meta["resources"]["phases"]["fit"]["wall_s"] > 0 and meta["resources"]["process_peak_rss_os_mb"] > 0
+    assert meta["timing_s"]["test_knn_calls"] > 0
+    # identical algorithm -> identical memory bank size and metrics
+    assert s_a["memory_bank_size"] == s_b["memory_bank_size"] and s_a["image_auroc"] == s_b["image_auroc"]
+    assert s_a["aupro@0.3"] == s_b["aupro@0.3"]

@@ -321,6 +321,10 @@ class PatchCoreExperiment:
             log.info("fit: %d units, %d patches -> %d candidates -> memory bank %d (%.1fs)",
                      fit.n_units, fit.n_patches_total, fit.n_candidates, fit.memory_bank_size, t_fit["seconds"])
             if cfg.get("save_checkpoint", True) or self.fit_only:
+                if ckpt_path.is_file():            # never overwrite an earlier memory bank
+                    old = ckpt_path.with_name(f"{category}__archived_{time.strftime('%Y%m%d-%H%M%S')}.pt")
+                    ckpt_path.rename(old)
+                    log.warning("existing checkpoint moved to %s", old)
                 model.save(ckpt_path, extra={"fit": asdict(fit), "input": view.describe(), "seed": self.seed,
                                              "debug_limit": limit, "config_hash": chash,
                                              "device_type": torch.device(self.device).type})

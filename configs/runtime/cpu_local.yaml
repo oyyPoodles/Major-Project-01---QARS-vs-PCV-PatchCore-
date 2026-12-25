@@ -1,0 +1,14 @@
+# Local CPU execution overlay (Intel i7-1255U, 10 cores / 12 threads, 16 GB RAM).
+# Usage: scripts/run_patchcore.py --experiment <exp.yaml> --runtime configs/runtime/cpu_local.yaml
+# EXECUTION SETTINGS ONLY. The loader refuses model / input / seed / metric keys, so this
+# file cannot change the coreset ratio, memory-bank size, resolution or metrics.
+# Rationale and measurements: docs/cpu_execution.md, results/profiling/.
+runtime:
+  device: cpu                  # CUDA_VISIBLE_DEVICES="" is set before torch is imported
+  num_threads: 10              # = physical cores. 12 was <=5% faster in profiling (noise level) but leaves no headroom
+  batch_size: 8
+  coreset_impl: chunked_exact  # bitwise-identical k-center-greedy (src/models/coreset.py); part of the config hash
+  monitor_interval_s: 0.5
+  allow_tf32: false
+evaluation:
+  map_cache: disk              # full-res maps on NVMe instead of RAM; same values; deleted after metrics
