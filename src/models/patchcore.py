@@ -81,11 +81,16 @@ class FitReport:
 class PatchCore:
     """Thin, streaming wrapper around Anomalib's PatchcoreModel."""
 
-    def __init__(self, config: PatchCoreConfig, device: str = "cpu") -> None:
+    def __init__(self, config: PatchCoreConfig, device: str = "cpu", coreset_impl: str = "anomalib") -> None:
         from anomalib.models.image.patchcore.torch_model import PatchcoreModel
 
+        from src.models.coreset import CORESET_IMPLS
+
+        if coreset_impl not in CORESET_IMPLS:
+            raise ValueError(f"unknown coreset_impl {coreset_impl!r}; choose from {CORESET_IMPLS}")
         self.config = config
         self.device = torch.device(device)
+        self.coreset_impl = coreset_impl            # runtime back-end; see src/models/coreset.py
         self.model = PatchcoreModel(
             layers=list(config.layers),
             backbone=config.backbone,
@@ -93,6 +98,27 @@ class PatchCore:
             num_neighbors=config.num_neighbors,
         ).to(self.device).eval()
         self._grid_cache: dict[tuple[int, int], tuple[int, int]] = {}
+        self.timers = {"knn_s": 0.0, "knn_calls": 0}
+        self._wrap_knn()
+
+    def _wrap_knn(self) -> None:
+        """Time Anomalib's nearest-neighbour search (instance-level wrapper, behaviour unchanged)."""
+        inner = self.model.nearest_neighbors
+        timers, dev = self.timers, self.device
+
+        def timed_nearest_neighbors(embedding, n_neighbors):
+            t0 = time.perf_counter()
+            out = inner(embedding, n_neighbors)
+            if dev.type == "cuda":
+                torch.cuda.synchronize()
+            timers["knn_s"] += time.perf_counter() - t0
+            timers["knn_calls"] += 1
+            return out
+
+        self.model.nearest_neighbors = timed_nearest_neighbors
+
+    def reset_timers(self) -> None:
+        self.timers.update(knn_s=0.0, knn_calls=0)
 
     # ----------------------------------------------------------- features
     @torch.no_grad()
@@ -114,10 +140,10 @@ class PatchCore:
         return self._grid_cache[key]
 
     # ----------------------------------------------------------- training
-    def fit(self, unit_batches: Callable[[], Iterator[torch.Tensor]],
+    def extract_candidates(self, unit_batches: Callable[[], Iterator[torch.Tensor]],
             unit_shapes: Sequence[tuple[int, int]], seed: int = 0,
-            progress: Optional[Callable[[int], None]] = None) -> FitReport:
-        """Build the memory bank from normal training units.
+            progress: Optional[Callable[[int], None]] = None) -> tuple[torch.Tensor, FitReport]:
+        """Coreset CANDIDATES from normal training units (first half of :meth:`fit`).
 
         ``unit_batches`` yields (B,3,h,w) tensors in the same order as
         ``unit_shapes`` (one entry per unit: a resized image or a tile).
@@ -161,9 +187,23 @@ class PatchCore:
             raise RuntimeError(f"unit stream mismatch: {unit_i}/{len(unit_shapes)} units, "
                                f"{cursor}/{rep.n_candidates} candidates")
         rep.feature_extraction_s = time.perf_counter() - t0
+        return candidates, rep
+
+    def fit(self, unit_batches: Callable[[], Iterator[torch.Tensor]],
+            unit_shapes: Sequence[tuple[int, int]], seed: int = 0,
+            progress: Optional[Callable[[int], None]] = None) -> FitReport:
+        """Build the memory bank from normal training units: candidates, then coreset.
+
+        ``unit_batches`` yields (B,3,h,w) tensors in the same order as
+        ``unit_shapes`` (one entry per unit: a resized image or a tile).
+        """
+        cfg = self.config
+        candidates, rep = self.extract_candidates(unit_batches, unit_shapes, seed, progress)
 
         t0 = time.perf_counter()
-        bank, rep.extra["coreset_device"] = self._coreset(candidates, cfg.coreset_sampling_ratio, self.device)
+        bank, rep.extra["coreset_device"] = self._coreset(candidates, cfg.coreset_sampling_ratio, self.device,
+                                                          self.coreset_impl)
+        rep.extra["coreset_impl"] = self.coreset_impl
         self.set_memory_bank(bank)
         if self.device.type == "cuda":
             torch.cuda.synchronize()
@@ -175,15 +215,15 @@ class PatchCore:
         return rep
 
     @staticmethod
-    def _coreset(candidates: torch.Tensor, ratio: float,
-                 device: torch.device | str = "cpu") -> tuple[torch.Tensor, str]:
-        """k-center-greedy coreset (Anomalib). Runs on ``device`` (GPU on Colab: the
-        greedy loop is O(coreset x candidates) and dominates CPU fit time); falls back
-        to CPU if the candidate matrix does not fit in GPU memory. Returns (bank, device used).
+    def _coreset(candidates: torch.Tensor, ratio: float, device: torch.device | str = "cpu",
+                 impl: str = "anomalib") -> tuple[torch.Tensor, str]:
+        """k-center-greedy coreset (src/models/coreset.py back-end ``impl``). Runs on ``device``
+        (GPU on Colab); falls back to CPU if the candidates do not fit in GPU memory.
+        Returns (bank, device used).
 
         Note: CPU and CUDA runs are not bitwise identical (device-specific RNG for the
         random start index, cuBLAS reductions); the device is recorded in the fit report."""
-        from anomalib.models.components import KCenterGreedy
+        from src.models.coreset import select_coreset
 
         if ratio >= 1.0:
             return candidates.clone(), "none (ratio>=1)"
@@ -191,13 +231,13 @@ class PatchCore:
         if device.type == "cuda":
             try:
                 on_dev = candidates.to(device)
-                bank = KCenterGreedy(embedding=on_dev, sampling_ratio=ratio).sample_coreset()
+                bank = select_coreset(on_dev, ratio, impl)
                 del on_dev
                 return bank, "cuda"
             except torch.cuda.OutOfMemoryError:
                 log.warning("coreset candidates do not fit in GPU memory; falling back to CPU")
                 torch.cuda.empty_cache()
-        return KCenterGreedy(embedding=candidates, sampling_ratio=ratio).sample_coreset(), "cpu"
+        return select_coreset(candidates, ratio, impl), "cpu"
 
     def set_memory_bank(self, bank: torch.Tensor) -> None:
         self.model.memory_bank = bank.to(self.device, dtype=torch.float32).contiguous()

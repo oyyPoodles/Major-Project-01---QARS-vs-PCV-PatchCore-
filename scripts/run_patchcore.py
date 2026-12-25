@@ -36,6 +36,34 @@ from pathlib import Path
 
 os.environ.setdefault("TQDM_MININTERVAL", "30")   # keep coreset progress bars from flooding logs
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+# A runtime overlay may only change HOW a run executes, never what it computes.
+OVERLAY_ALLOWED = {"runtime": None, "evaluation": {"map_cache", "figures"}}
+
+
+def _arg(argv, flag):
+    return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else None
+
+
+def preconfigure_env(argv) -> None:
+    """Runs BEFORE torch is imported. CPU runs hide CUDA entirely (no CUDA initialisation);
+    thread counts from the overlay / --num-threads go to OpenMP/MKL as well as torch."""
+    import yaml
+
+    rt = {}
+    if _arg(argv, "--runtime"):
+        rt = (yaml.safe_load(Path(_arg(argv, "--runtime")).read_text()) or {}).get("runtime", {}) or {}
+    device = _arg(argv, "--device") or rt.get("device")
+    threads = _arg(argv, "--num-threads") or rt.get("num_threads")
+    if device == "cpu":
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    if threads:
+        os.environ.setdefault("OMP_NUM_THREADS", str(threads))
+        os.environ.setdefault("MKL_NUM_THREADS", str(threads))
+
+
+if __name__ == "__main__":
+    preconfigure_env(sys.argv[1:])
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -46,6 +74,7 @@ from src.experiments.patchcore_runner import (  # noqa: E402
     COMPLETE_MARKER,
     PatchCoreExperiment,
     config_hash,
+    deep_merge,
     is_complete,
     load_experiment_config,
     summary_row,
@@ -59,7 +88,10 @@ def parse_args(argv=None):
     p.add_argument("--experiment", type=Path, required=True)
     p.add_argument("--categories", nargs="+", default=None, help='names or "all" (default: from config)')
     p.add_argument("--root", type=Path, default=None, help="dataset root override (else $QARS_DATASET_ROOT)")
+    p.add_argument("--runtime", type=Path, default=None,
+                   help="runtime overlay YAML, e.g. configs/runtime/cpu_local.yaml (execution settings only)")
     p.add_argument("--device", default=None, help="auto | cpu | cuda (overrides config)")
+    p.add_argument("--num-threads", type=int, default=None, help="torch intra-op threads (overrides config)")
     p.add_argument("--batch-size", type=int, default=None)
     p.add_argument("--seed", type=int, default=None)
     p.add_argument("--results-root", type=Path, default=None)
@@ -76,6 +108,20 @@ def parse_args(argv=None):
 
 def _root(cli: Path | None, env: str, default: Path) -> Path:
     return Path(cli or os.environ.get(env) or default)
+
+
+def load_runtime_overlay(path: Path) -> dict:
+    """Read a runtime overlay and refuse any key that could change results."""
+    import yaml
+
+    ov = yaml.safe_load(Path(path).read_text()) or {}
+    for top, val in ov.items():
+        if top not in OVERLAY_ALLOWED:
+            raise ValueError(f"runtime overlay {path}: key '{top}' not allowed (only {sorted(OVERLAY_ALLOWED)})")
+        allowed = OVERLAY_ALLOWED[top]
+        if allowed is not None and not set(val or {}) <= allowed:
+            raise ValueError(f"runtime overlay {path}: {top}.{sorted(set(val) - allowed)} not allowed")
+    return ov
 
 
 def completed_hashes(exp_dir: Path) -> dict[str, str]:
@@ -109,6 +155,11 @@ def _event(path: Path, **kw) -> None:
 def main(argv=None) -> int:
     args = parse_args(argv)
     cfg = load_experiment_config(args.experiment)
+    if args.runtime:
+        cfg = deep_merge(cfg, load_runtime_overlay(args.runtime))
+        cfg["runtime"]["overlay"] = args.runtime.as_posix()
+    if args.num_threads:
+        cfg.setdefault("runtime", {})["num_threads"] = args.num_threads
     if args.device:
         cfg.setdefault("runtime", {})["device"] = args.device
     if args.batch_size:

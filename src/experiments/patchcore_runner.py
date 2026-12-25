@@ -61,6 +61,7 @@ from src.utils.profiling import (
     process_peak_rss_mb,
     timed,
 )
+from src.utils.resource_monitor import ResourceMonitor
 from src.utils.seed import set_seed
 
 log = logging.getLogger(__name__)
@@ -111,6 +112,8 @@ def config_hash(cfg: dict) -> str:
         "evaluation": {k: v for k, v in (cfg.get("evaluation") or {}).items() if k not in _HASH_EXCLUDE_EVAL},
         "debug": cfg.get("debug"),
         "allow_tf32": bool((cfg.get("runtime") or {}).get("allow_tf32", False)),
+        # bitwise-identical back-ends are still kept apart (original vs optimised configurations)
+        "coreset_impl": (cfg.get("runtime") or {}).get("coreset_impl", "anomalib"),
     }
     blob = json.dumps(relevant, sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()[:16]
@@ -231,6 +234,8 @@ class PatchCoreExperiment:
         if rt.get("num_threads"):
             torch.set_num_threads(int(rt["num_threads"]))
         self.batch_size = int(rt.get("batch_size", 8))
+        self.coreset_impl = str(rt.get("coreset_impl", "anomalib"))
+        self.runtime_overlay = rt.get("overlay")
         from src.utils.cuda_check import configure_precision
 
         self.precision = configure_precision(bool(rt.get("allow_tf32", False)))
@@ -260,10 +265,13 @@ class PatchCoreExperiment:
             return summary_row(json.loads((out_dir / "metadata.json").read_text()),
                                json.loads((out_dir / "metrics.json").read_text())) | {"skipped": True}
         if out_dir.exists() and any(out_dir.iterdir()):   # partial result of a crashed run: keep, do not delete
-            archived = out_dir.with_name(f"{category}__incomplete_{time.strftime('%Y%m%d-%H%M%S')}")
+            archived = out_dir.with_name(f"{category}__archived_{time.strftime('%Y%m%d-%H%M%S')}")
             out_dir.rename(archived)
-            log.warning("archived incomplete previous run to %s", archived)
+            log.warning("previous run without COMPLETE.json (crashed or pre-marker pilot) moved to %s", archived)
         out_dir.mkdir(parents=True, exist_ok=True)
+        if getattr(self, "_monitor", None):
+            self._monitor.stop()
+        mon = self._monitor = ResourceMonitor(float(cfg.get("runtime", {}).get("monitor_interval_s", 0.5))).start()
         cuda_start = cuda_memory_snapshot()
         eval_cfg = cfg.get("evaluation", {})
         aupro_limits = list(eval_cfg.get("aupro_fpr_limits", proto["aupro_fpr_limits"]))
@@ -287,6 +295,7 @@ class PatchCoreExperiment:
         ckpt_path = self.checkpoint_root / bench / f"{category}.pt"
 
         # ---------------- fit (or reuse a memory bank built with the identical config)
+        mon.begin("fit")
         if self.reuse_checkpoint and ckpt_path.is_file():
             model = PatchCore.load(ckpt_path, self.device, pre_trained=mcfg.pre_trained)
             saved = torch.load(ckpt_path, map_location="cpu", weights_only=True)["extra"]
@@ -300,7 +309,7 @@ class PatchCoreExperiment:
             t_fit, fit_peak_rss, fit_peak_cuda = {"seconds": 0.0, "reused_checkpoint": str(ckpt_path)}, None, None
             log.info("reusing memory bank from %s (%d entries)", ckpt_path, model.memory_bank_size)
         else:
-            model = PatchCore(mcfg, self.device)
+            model = PatchCore(mcfg, self.device, coreset_impl=self.coreset_impl)
             shapes = [s for r in train for s in view.unit_shapes(*image_size(r.image_path)[::-1])]
             bar = self._bar(len(shapes), f"{category} fit")
             with timed() as t_fit:
@@ -316,11 +325,14 @@ class PatchCoreExperiment:
                                              "debug_limit": limit, "config_hash": chash,
                                              "device_type": torch.device(self.device).type})
         if self.fit_only:
+            mon.end()
+            mon.stop()
             return {"experiment": self.name, "benchmark": bench, "category": category,
                     "memory_bank_size": fit.memory_bank_size, "fit_s": t_fit["seconds"],
                     "checkpoint": str(ckpt_path)}
 
         # ---------------- validation (normal only)
+        mon.begin("validation")
         modes = view.map_modes
         val_rows, val_pix = [], {m: RunningStats() for m in modes}
         cuda_reset_peak()
@@ -342,6 +354,8 @@ class PatchCoreExperiment:
         rows, tile_rows = [], []
         bar = self._bar(len(test), f"{category} test")
         cuda_reset_peak()
+        mon.begin("test_inference")
+        model.reset_timers()
         t_infer_total = time.perf_counter()
         for rec, img, t_load in _prefetch(test):
             with timed() as t_pred:
@@ -361,7 +375,9 @@ class PatchCoreExperiment:
         if bar:
             bar.close()
         t_infer_total = time.perf_counter() - t_infer_total
+        knn = dict(model.timers)
         infer_peak_cuda = cuda_peak_mb()
+        mon.begin("evaluation")
         df = pd.DataFrame(rows)
 
         # ---------------- thresholds
@@ -383,6 +399,9 @@ class PatchCoreExperiment:
             shutil.rmtree(cache_dir, ignore_errors=True)
 
         # ---------------- write
+        mon.end()
+        mon.stop()
+        resources = mon.summary()
         meta = {
             "experiment": self.name, "benchmark": bench, "category": category, "config_hash": chash,
             "protocol": proto, "seed": self.seed, "device": self.device, "precision": self.precision,
@@ -398,7 +417,17 @@ class PatchCoreExperiment:
                          "coreset": fit.coreset_s, "test_inference_total": t_infer_total,
                          "test_inference_per_image_mean": float(df["inference_s"].mean()),
                          "test_inference_per_image_median": float(df["inference_s"].median()),
-                         "image_load_per_image_mean": float(df["load_s"].mean())},
+                         "image_load_per_image_mean": float(df["load_s"].mean()),
+                         "test_knn_search_total": knn["knn_s"], "test_knn_calls": knn["knn_calls"],
+                         "test_knn_search_per_image_mean": knn["knn_s"] / max(1, len(df))},
+            "runtime": {"device": self.device, "torch_num_threads": torch.get_num_threads(),
+                        "torch_num_interop_threads": torch.get_num_interop_threads(),
+                        "batch_size": self.batch_size, "coreset_impl": self.coreset_impl,
+                        "runtime_overlay": self.runtime_overlay,
+                        "env": {k: os.environ.get(k) for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS",
+                                                               "CUDA_VISIBLE_DEVICES")},
+                        "cuda_initialized": bool(torch.cuda.is_initialized())},
+            "resources": resources,
             "memory_mb": {"process_peak_rss_after_fit": fit_peak_rss,
                           "process_peak_rss_end": process_peak_rss_mb(),
                           "cuda_peak_fit": fit_peak_cuda, "cuda_peak_inference": infer_peak_cuda,
