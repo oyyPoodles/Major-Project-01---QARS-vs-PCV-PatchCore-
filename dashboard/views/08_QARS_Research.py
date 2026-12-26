@@ -63,17 +63,17 @@ if "entropy" not in " ".join(indicators):
 header.section("Planned architecture", "Proposed design: dashed boxes are not implemented")
 nodes = [
     dict(id="img", label="Test image", x=0, y=3, state="data"),
-    dict(id="pc", label="PatchCore", sub="anomaly score + map (implemented)", x=1.2, y=3.9, state="implemented"),
-    dict(id="iqa", label="Image quality indicators", sub="blur · noise · brightness · contrast", x=1.2, y=3, state="planned"),
-    dict(id="pert", label="Perturbed copies", sub="noise · brightness · shift", x=1.2, y=2.1, state="planned"),
-    dict(id="stab", label="Prediction stability", sub="score variance", x=2.4, y=2.1, state="planned"),
-    dict(id="fuse", label="Reliability score", sub="fusion (uncalibrated)", x=3.6, y=3, state="planned"),
-    dict(id="dec", label="Accept / human review", sub="review budget", x=4.8, y=3, state="planned"),
-    dict(id="rc", label="Risk-coverage evaluation", x=4.8, y=2.1, state="planned"),
+    dict(id="pc", label="PatchCore", sub="anomaly score + map (implemented)", x=1.8, y=3.9, state="implemented"),
+    dict(id="iqa", label="Image quality indicators", sub="blur · noise · brightness · contrast", x=1.8, y=3, state="planned"),
+    dict(id="pert", label="Perturbed copies", sub="noise · brightness · shift", x=1.8, y=2.1, state="planned"),
+    dict(id="stab", label="Prediction stability", sub="score variance", x=3.6, y=2.1, state="planned"),
+    dict(id="fuse", label="Reliability score", sub="fusion (uncalibrated)", x=5.4, y=3, state="planned"),
+    dict(id="dec", label="Accept / human review", sub="review budget", x=7.2, y=3, state="planned"),
+    dict(id="rc", label="Risk-coverage evaluation", x=7.2, y=2.1, state="planned"),
 ]
 edges = [("img", "pc"), ("img", "iqa"), ("img", "pert"), ("pert", "stab"), ("pc", "fuse"), ("iqa", "fuse"),
          ("stab", "fuse"), ("fuse", "dec"), ("dec", "rc")]
-st.plotly_chart(charts.flow_diagram(nodes, edges, height=380), config={"staticPlot": True}, key="qars_flow")
+st.plotly_chart(charts.flow_diagram(nodes, edges, height=400, box_w=0.62, box_h=0.42), config={"staticPlot": True}, key="qars_flow")
 
 header.section("Results", "Populated automatically from results/qars*/…/COMPLETE.json")
 if results:

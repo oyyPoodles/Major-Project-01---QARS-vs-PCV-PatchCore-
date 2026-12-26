@@ -72,12 +72,13 @@ def live_snapshot(disk_path: Path = config.PROJECT_ROOT) -> dict:
     except OSError:
         disk_d = {}
     me = psutil.Process()
-    with me.oneshot():
-        my_rss = me.memory_info().rss / 2**20
-        my_cpu = me.cpu_percent(interval=None) / max(psutil.cpu_count() or 1, 1)
+    me.cpu_percent(interval=None)                      # prime the per-process counter
+    sys_cpu = psutil.cpu_percent(interval=0.25)        # short blocking sample: never a spurious 0
+    my_cpu = me.cpu_percent(interval=None) / max(psutil.cpu_count() or 1, 1)
+    my_rss = me.memory_info().rss / 2**20
     return {
         "time": time.time(),
-        "cpu_pct": psutil.cpu_percent(interval=None),
+        "cpu_pct": sys_cpu,
         "cpu_logical": psutil.cpu_count(), "cpu_physical": psutil.cpu_count(logical=False),
         "ram_total_mb": vm.total / 2**20, "ram_used_mb": (vm.total - vm.available) / 2**20,
         "ram_available_mb": vm.available / 2**20, "ram_pct": vm.percent,

@@ -29,22 +29,22 @@ P = Path(__file__).resolve().parent / "views"  # not "pages/": that name trigger
 pages = {
     "Research": [
         st.Page(str(P / "01_Overview.py"), title="Overview", icon=":material/space_dashboard:", default=True),
-        st.Page(str(P / "02_Datasets.py"), title="Datasets", icon=":material/photo_library:"),
-        st.Page(str(P / "03_Model_Explorer.py"), title="Model Explorer", icon=":material/account_tree:"),
+        st.Page(str(P / "02_Datasets.py"), url_path="datasets", title="Datasets", icon=":material/photo_library:"),
+        st.Page(str(P / "03_Model_Explorer.py"), url_path="model", title="Model Explorer", icon=":material/account_tree:"),
     ],
     "Experiments": [
-        st.Page(str(P / "04_Experiment_Analytics.py"), title="Experiment Analytics", icon=":material/monitoring:"),
-        st.Page(str(P / "11_Experiment_Tracking.py"), title="Experiment Tracking", icon=":material/checklist:"),
-        st.Page(str(P / "05_Category_Analysis.py"), title="Category Analysis", icon=":material/category:"),
-        st.Page(str(P / "06_Defect_Analysis.py"), title="Defect Analysis", icon=":material/troubleshoot:"),
-        st.Page(str(P / "10_Experiment_Comparison.py"), title="Method Comparison", icon=":material/compare_arrows:"),
+        st.Page(str(P / "04_Experiment_Analytics.py"), url_path="analytics", title="Experiment Analytics", icon=":material/monitoring:"),
+        st.Page(str(P / "11_Experiment_Tracking.py"), url_path="tracking", title="Experiment Tracking", icon=":material/checklist:"),
+        st.Page(str(P / "05_Category_Analysis.py"), url_path="category", title="Category Analysis", icon=":material/category:"),
+        st.Page(str(P / "06_Defect_Analysis.py"), url_path="defects", title="Defect Analysis", icon=":material/troubleshoot:"),
+        st.Page(str(P / "10_Experiment_Comparison.py"), url_path="comparison", title="Method Comparison", icon=":material/compare_arrows:"),
     ],
     "System": [
-        st.Page(str(P / "07_Resource_Monitor.py"), title="Resource Monitor", icon=":material/memory:"),
+        st.Page(str(P / "07_Resource_Monitor.py"), url_path="resources", title="Resource Monitor", icon=":material/memory:"),
     ],
     "Proposed research": [
-        st.Page(str(P / "08_QARS_Research.py"), title="QARS", icon=":material/verified:"),
-        st.Page(str(P / "09_PCV_Research.py"), title="PCV-PatchCore", icon=":material/tune:"),
+        st.Page(str(P / "08_QARS_Research.py"), url_path="qars", title="QARS", icon=":material/verified:"),
+        st.Page(str(P / "09_PCV_Research.py"), url_path="pcv", title="PCV-PatchCore", icon=":material/tune:"),
     ],
 }
 nav = st.navigation(pages)

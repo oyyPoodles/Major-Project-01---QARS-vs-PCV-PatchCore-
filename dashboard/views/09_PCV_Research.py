@@ -29,13 +29,13 @@ header.section("Framework skeleton", "Only the PatchCore parts exist; orange dot
 nodes = [
     dict(id="img", label="Image", x=0, y=2.6, state="data"),
     dict(id="cond", label="Process condition", sub="variable: UNDEFINED", x=0, y=1.6, state="undefined"),
-    dict(id="fe", label="PatchCore features", sub="WRN50-2 layer2+3 (implemented)", x=1.3, y=2.6, state="implemented"),
-    dict(id="mech", label="Conditioning mechanism", sub="UNDEFINED", x=2.6, y=2.1, state="undefined"),
-    dict(id="score", label="Anomaly scoring", sub="PatchCore kNN (implemented)", x=3.9, y=2.1, state="implemented"),
-    dict(id="eval", label="Evaluation by condition", sub="seen vs unseen lighting", x=5.2, y=2.1, state="planned"),
+    dict(id="fe", label="PatchCore features", sub="WRN50-2 layer2+3 (implemented)", x=1.95, y=2.6, state="implemented"),
+    dict(id="mech", label="Conditioning mechanism", sub="UNDEFINED", x=3.9, y=2.1, state="undefined"),
+    dict(id="score", label="Anomaly scoring", sub="PatchCore kNN (implemented)", x=5.85, y=2.1, state="implemented"),
+    dict(id="eval", label="Evaluation by condition", sub="seen vs unseen lighting", x=7.8, y=2.1, state="planned"),
 ]
 edges = [("img", "fe"), ("fe", "mech"), ("cond", "mech"), ("mech", "score"), ("score", "eval")]
-st.plotly_chart(charts.flow_diagram(nodes, edges, height=320), config={"staticPlot": True}, key="pcv_flow")
+st.plotly_chart(charts.flow_diagram(nodes, edges, height=340, box_w=0.62, box_h=0.42), config={"staticPlot": True}, key="pcv_flow")
 
 c1, c2 = st.columns(2, gap="large")
 with c1:

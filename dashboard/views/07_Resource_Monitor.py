@@ -3,7 +3,7 @@ Observation only: this page never launches, signals or stops a process."""
 
 import time
 from collections import deque
-from datetime import timedelta
+from datetime import datetime, timedelta
 from html import escape
 
 import pandas as pd
@@ -39,7 +39,7 @@ def live() -> None:
         ("Dashboard process", f"{snap['dashboard_rss_mb']:,.0f} MB", f"CPU {snap['dashboard_cpu_pct']:.0f}%"),
     ])
     h = pd.DataFrame(list(hist))
-    h["t"] = pd.to_datetime(h["time"], unit="s")
+    h["t"] = [datetime.fromtimestamp(t) for t in h["time"]]   # local time
     a, b = st.columns(2)
     with a:
         st.plotly_chart(charts.line_history(h, "t", {"cpu_pct": "system CPU %"}, "CPU utilisation [%]", "%",

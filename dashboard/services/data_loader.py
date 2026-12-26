@@ -85,7 +85,9 @@ def read_text_tail(path: Path | str, max_lines: int = 200) -> tuple[Optional[str
             raw = fh.read()
     except (OSError, PermissionError) as exc:
         return None, str(exc)
-    lines = [ln.split("\r")[-1] for ln in raw.splitlines()]
+    lines = [ln.rstrip("\r").split("\r")[-1] for ln in raw.split("\n")]
+    while lines and not lines[-1]:
+        lines.pop()
     return "\n".join(lines[-max_lines:]), None
 
 

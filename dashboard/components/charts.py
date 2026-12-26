@@ -218,7 +218,7 @@ def box_by_group(per_image: pd.DataFrame, group: str, title: str) -> go.Figure:
 
 
 def flow_diagram(nodes: list[dict], edges: list[tuple[str, str]], height: int = 560,
-                 title: Optional[str] = None) -> go.Figure:
+                 title: Optional[str] = None, box_w: float = 0.42, box_h: float = 0.34) -> go.Figure:
     """Box-and-arrow diagram. node = {id, label, x, y, state: implemented|planned|undefined|data, sub}."""
     styles = {
         "implemented": dict(fill="#13284d", line=T.SERIES[0], dash="solid"),
@@ -226,7 +226,7 @@ def flow_diagram(nodes: list[dict], edges: list[tuple[str, str]], height: int = 
         "planned": dict(fill=T.SURFACE, line=T.ACCENT_2, dash="dash"),
         "undefined": dict(fill=T.SURFACE, line="#f18a59", dash="dot"),
     }
-    w, h = 0.42, 0.34
+    w, h = box_w, box_h
     fig = go.Figure()
     pos = {n["id"]: n for n in nodes}
     for a, b in edges:
@@ -248,7 +248,7 @@ def flow_diagram(nodes: list[dict], edges: list[tuple[str, str]], height: int = 
     xs = [n["x"] for n in nodes]
     ys = [n["y"] for n in nodes]
     fig.update_layout(template=TEMPLATE, height=height, title=title, showlegend=False,
-                      xaxis=dict(visible=False, range=[min(xs) - 0.6, max(xs) + 0.6]),
+                      xaxis=dict(visible=False, range=[min(xs) - w - 0.15, max(xs) + w + 0.15]),
                       yaxis=dict(visible=False, range=[min(ys) - 0.4, max(ys) + 0.4]),
                       margin=dict(l=5, r=5, t=40 if title else 10, b=5), dragmode=False)
     return fig
