@@ -1,4 +1,5 @@
-"""QARS: proposed method. Shows the design and the real implementation status; no scores are invented."""
+"""QARS: proposed method. Shows the design (from configs/qars.yaml) and the real implementation status.
+No reliability score is computed or invented here."""
 
 from html import escape
 
@@ -6,74 +7,88 @@ import pandas as pd
 import streamlit as st
 
 from dashboard import config, state
-from dashboard.components import charts, header, status, tables
+from dashboard.components import header, research_diagrams, status, tables
 from dashboard.services import project_status as ps
 from dashboard.services.project_status import ModuleStatus
 
-header.page_header("Quality-Aware Reliability Scoring", "QARS: our proposed method (not a published method). Purpose: "
-                   "assess how reliable each anomaly-detection prediction is under varying image quality, and "
-                   "route uncertain predictions to human review.", kicker="Proposed research · QARS")
+header.page_header("Quality-Aware Reliability Scoring", "QARS is our proposed method, not a published one. It "
+                   "estimates how reliable each PatchCore prediction is under varying image quality and routes "
+                   "uncertain predictions to human review.", tag="Proposed")
 
 mods = {m["name"]: ModuleStatus(**m) for m in state.module_status()}
 qmods = [mods[n] for n in ps.QARS_MODULES if n in mods]
 n_impl = sum(m.implemented for m in qmods)
 results = ps.completed_result_dirs("qars")
 overall = "Implemented" if n_impl == len(qmods) else ("In progress" if n_impl else "Research design · not yet implemented")
-
-st.markdown(status.notice(
-    f"<b>Status: {escape(overall)}</b> ({n_impl}/{len(qmods)} components implemented, "
-    f"{len(results)} completed QARS result sets). "
-    "No reliability score has been computed, so none is shown. The score will <b>not be calibrated</b> until "
-    "calibration experiments are run, and QARS is not expected to raise raw detection AUROC; its claimed benefit "
-    "(risk-coverage, review workload) has to be shown experimentally.", "planned"), unsafe_allow_html=True)
-
-header.section("Implementation status", "From module docstrings in src/ (updates automatically)")
-st.markdown("".join(f"<div style='margin:0.3rem 0'>{status.badge(m.status)} &nbsp; <b>{escape(m.name)}</b> "
-                    f"<span style='color:#6b7694'>· {escape(m.path)}</span></div>" for m in qmods),
-                unsafe_allow_html=True)
-
 cfg, err = state.yaml_file("configs/qars.yaml")
 cfg = cfg or {}
 indicators = cfg.get("quality_indicators", []) or []
 stab = cfg.get("stability", {}) or {}
+fusion = (cfg.get("fusion") or {}).get("method")
+budgets = (cfg.get("decision") or {}).get("review_budget")
 
-header.section("Planned components", "'In configs/qars.yaml' shows whether the design file already names it")
-components = [
-    ("Image quality assessment", "Per-image quality indicators feeding the reliability score", True),
-    ("Blur estimation", "Sharpness via variance of the Laplacian", "sharpness_laplacian_var" in indicators),
-    ("Laplacian variance", "Same indicator as blur estimation (Laplacian variance)", "sharpness_laplacian_var" in indicators),
-    ("Noise estimation", "Image noise level estimate", "noise_estimate" in indicators),
-    ("Brightness assessment", "Mean intensity", "brightness_mean" in indicators),
-    ("Contrast assessment", "RMS contrast", "contrast_rms" in indicators),
-    ("Exposure clipping", "Fraction of saturated / dark pixels", "exposure_clipping" in indicators),
-    ("Entropy", "Intensity-histogram entropy", "entropy" in " ".join(indicators)),
-    ("Prediction stability", f"Score variation under {stab.get('num_perturbations', '?')} perturbations "
-                             f"({', '.join(stab.get('perturbations', []) or [])})", bool(stab)),
-    ("Reliability score", f"Fusion method: {(cfg.get('fusion') or {}).get('method', '?')} (hypothesis; weights to be "
-                          "fitted on validation data only)", "fusion" in cfg),
-    ("Human-review recommendation", f"Review budgets {cfg.get('decision', {}).get('review_budget', '?')}",
-     "decision" in cfg),
-    ("Risk-coverage analysis", "Error rate vs fraction of predictions accepted automatically", True),
-]
-tables.show(pd.DataFrame([{"component": c, "description": d, "in configs/qars.yaml": bool(x), "status": "planned"}
-                          for c, d, x in components]))
-if "entropy" not in " ".join(indicators):
-    st.caption("Entropy is not yet listed in configs/qars.yaml; it is a candidate indicator only.")
+st.markdown(status.notice(
+    f"<b>Status: {escape(overall)}</b> · {n_impl}/{len(qmods)} components implemented · {len(results)} completed "
+    "QARS result sets. No reliability score has been computed, so none is shown. The score is <b>not calibrated</b> "
+    "until calibration experiments are run, and QARS is not claimed to raise raw detection AUROC: its benefit "
+    "(risk-coverage, review workload) must be shown experimentally.", "planned"), unsafe_allow_html=True)
 
-header.section("Planned architecture", "Proposed design: dashed boxes are not implemented")
-nodes = [
-    dict(id="img", label="Test image", x=0, y=3, state="data"),
-    dict(id="pc", label="PatchCore", sub="anomaly score + map (implemented)", x=1.8, y=3.9, state="implemented"),
-    dict(id="iqa", label="Image quality indicators", sub="blur · noise · brightness · contrast", x=1.8, y=3, state="planned"),
-    dict(id="pert", label="Perturbed copies", sub="noise · brightness · shift", x=1.8, y=2.1, state="planned"),
-    dict(id="stab", label="Prediction stability", sub="score variance", x=3.6, y=2.1, state="planned"),
-    dict(id="fuse", label="Reliability score", sub="fusion (uncalibrated)", x=5.4, y=3, state="planned"),
-    dict(id="dec", label="Accept / human review", sub="review budget", x=7.2, y=3, state="planned"),
-    dict(id="rc", label="Risk-coverage evaluation", x=7.2, y=2.1, state="planned"),
-]
-edges = [("img", "pc"), ("img", "iqa"), ("img", "pert"), ("pert", "stab"), ("pc", "fuse"), ("iqa", "fuse"),
-         ("stab", "fuse"), ("fuse", "dec"), ("dec", "rc")]
-st.plotly_chart(charts.flow_diagram(nodes, edges, height=400, box_w=0.62, box_h=0.42), config={"staticPlot": True}, key="qars_flow")
+o1, o2 = st.columns([3, 2], gap="large")
+with o1:
+    header.section("Research objective")
+    st.markdown("<div class='q-panel'><p>Industrial anomaly detectors output a score for every image, but give no "
+                "indication of when that score should not be trusted. Degraded inputs (blur, noise, poor exposure) "
+                "can silently corrupt predictions.</p><p><b style='color:#111'>Hypothesis.</b> Combining image-quality "
+                "indicators with prediction stability under small perturbations yields a reliability signal that "
+                "lets a system accept confident predictions automatically and send uncertain ones to an inspector, "
+                "lowering the error rate at a given review budget.</p></div>", unsafe_allow_html=True)
+with o2:
+    header.section("Implementation status", "From module docstrings in src/ (updates automatically)")
+    st.markdown("<div class='q-panel'><ul class='q-list'>" + "".join(
+        f"<li>{status.badge(m.status)}<span class='t'>{escape(m.name)}</span><span class='m'>{escape(m.path)}</span></li>"
+        for m in qmods) + "</ul></div>", unsafe_allow_html=True)
+
+header.section("Proposed architecture", "Design intent from the proposal and configs/qars.yaml")
+research_diagrams.qars(stab.get("num_perturbations"), stab.get("perturbations"), fusion, budgets)
+
+c1, c2 = st.columns(2, gap="large")
+with c1:
+    header.section("Image-quality indicators", "Listed in configs/qars.yaml (planned)")
+    desc = {"sharpness_laplacian_var": "Sharpness · variance of the Laplacian (blur)",
+            "brightness_mean": "Brightness · mean intensity", "contrast_rms": "Contrast · RMS contrast",
+            "noise_estimate": "Noise · estimated noise level",
+            "exposure_clipping": "Exposure · fraction of saturated / black pixels"}
+    tables.show(pd.DataFrame([{"indicator": i, "measures": desc.get(i, "—"), "status": "planned"} for i in indicators]))
+    st.caption("Candidate, not yet in the config: intensity-histogram entropy.")
+with c2:
+    header.section("Prediction stability", "How much the anomaly score moves under small, label-preserving changes")
+    header.kv({"Perturbed copies per image": stab.get("num_perturbations"),
+               "Perturbations": ", ".join(stab.get("perturbations", []) or []) or None,
+               "Stability statistic": "score variance across copies (planned)",
+               "Status": mods.get("Prediction stability").status if mods.get("Prediction stability") else "—"})
+
+c3, c4 = st.columns(2, gap="large")
+with c3:
+    header.section("Reliability assessment")
+    header.kv({"Fusion method": f"{fusion or '—'} (hypothesis, compared in ablations)",
+               "Weights": "fitted on validation data only" if (cfg.get("fusion") or {}).get("weights") is None else "set",
+               "Calibration": "none yet: score is NOT a probability",
+               "Status": mods.get("QARS reliability score").status if mods.get("QARS reliability score") else "planned"})
+with c4:
+    header.section("Human-review workflow")
+    header.kv({"Decision": "accept automatically, or route to human inspection",
+               "Review budgets": ", ".join(f"{b:.0%}" for b in budgets) if budgets else None,
+               "Rule": "lowest-reliability fraction of images is reviewed",
+               "Status": "planned"})
+
+header.section("Planned evaluation metrics", "None computed yet")
+tables.show(pd.DataFrame([
+    {"metric": "Risk-coverage curve / AURC", "question": "Error among auto-accepted predictions vs coverage", "status": "planned"},
+    {"metric": "Error rate at review budget", "question": "Errors left after reviewing 5–30 % of images", "status": "planned"},
+    {"metric": "Calibration (ECE, reliability diagram)", "question": "Is the score interpretable as confidence?", "status": "planned"},
+    {"metric": "Image AUROC under degradation", "question": "How PatchCore degrades; QARS does not change AUROC", "status": "planned"},
+    {"metric": "Ablations", "question": "Quality only vs stability only vs fused", "status": "planned"},
+]))
 
 header.section("Results", "Populated automatically from results/qars*/…/COMPLETE.json")
 if results:

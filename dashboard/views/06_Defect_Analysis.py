@@ -11,7 +11,7 @@ from dashboard.services import experiment_reader as er, metrics as M
 from dashboard.services.data_loader import get_nested
 
 ad1 = state.ad1_data()
-header.page_header("Defect analysis", "Breakdowns stored in metrics.json and per_image.csv. Nothing is inferred: "
+header.page_header("Defect Analysis", "Breakdowns stored in metrics.json and per_image.csv. Nothing is inferred: "
                    "metrics that are not stored are not shown.")
 if ad1 is None:
     st.stop()
@@ -49,7 +49,7 @@ types_v["label"] = types_v["category"] + " · " + types_v["group"]
 tabs = st.tabs(["Defect types", "Defect size", "Score distributions", "Errors (FP / FN)"])
 with tabs[0]:
     st.plotly_chart(charts.dot_plot(types_v, "image_auroc", "Image AUROC by defect type", y="label",
-                                    low_flag="low_support"), config=charts.PLOT_CONFIG, key="da_types")
+                                    low_flag="low_support"), config=charts.PLOT_CONFIG, theme=None, key="da_types")
     st.caption(f"Each defect type is scored against all normal test images of its category. Hollow markers rest on "
                f"fewer than {LOW} defective images.")
     tables.show(types_v[["category", "group", "image_auroc", "n_anomalous", "n_normal", "low_support"]])
@@ -60,13 +60,14 @@ with tabs[1]:
         st.caption("No region-size breakdown stored.")
     else:
         sizes["regions"] = sizes["n_regions"].astype("Int64").astype(str)
-        st.plotly_chart(charts.grouped_dots(sizes, "category", "aupro", "size", ["small", "medium", "large"],
-                                            "AUPRO by defect-region size", "AUPRO", extra_hover="regions",
-                                            low_flag="low_support"), config=charts.PLOT_CONFIG, key="da_sizes")
+        st.plotly_chart(charts.grouped_bar(sizes, "category", "aupro", "size", ["small", "medium", "large"],
+                                           "Localization (AUPRO) by defect-region size", "AUPRO", extra_hover="regions",
+                                           low_flag="low_support", x_range=(0, 1)), config=charts.PLOT_CONFIG, theme=None,
+                        key="da_sizes")
         b = sizes.iloc[0]
         st.caption(f"Region area at original resolution: small < {b['area_max_px']:.0f} px, medium "
                    f"{sizes.iloc[1]['area_min_px']:.0f}–{sizes.iloc[1]['area_max_px']:.0f} px, large ≥ "
-                   f"{sizes.iloc[2]['area_min_px']:.0f} px. Hollow markers rest on fewer than {LOW} regions.")
+                   f"{sizes.iloc[2]['area_min_px']:.0f} px. Hatched bars rest on fewer than {LOW} regions.")
         few = sizes[sizes["low_support"]]
         if len(few):
             st.markdown(status.notice("Low support: " + ", ".join(
@@ -82,8 +83,8 @@ with tabs[2]:
         per, thr = per_images[cat]
         per = per[per["defect_type"].isin(sel_types + ["good"])]
         st.plotly_chart(charts.box_by_group(per, "defect_type", f"{cat}: image scores by defect type"),
-                        config=charts.PLOT_CONFIG, key="da_box")
-        st.caption("Blue = normal ('good') images; orange = defective images (same colours as the score histograms).")
+                        config=charts.PLOT_CONFIG, theme=None, key="da_box")
+        st.caption("Gray = normal ('good') images; black = defective images (same encoding as the score histograms).")
 
 with tabs[3]:
     st.markdown(status.notice(

@@ -1,11 +1,22 @@
 # Streamlit settings for the research dashboard (dashboard/app.py). Run from the project root.
+# Monochrome light theme; tokens mirror dashboard/components/theme.py.
 [theme]
-base = "dark"
-primaryColor = "#5b8cff"
-backgroundColor = "#0a0f1e"
-secondaryBackgroundColor = "#111a2e"
-textColor = "#e6e9f2"
-font = "sans serif"
+base = "light"
+primaryColor = "#111111"
+backgroundColor = "#F5F5F5"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#111111"
+borderColor = "#E5E5E5"
+linkColor = "#111111"
+baseRadius = "4px"
+showWidgetBorder = true
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, Segoe UI, sans-serif"
+codeFont = "monospace"
+chartCategoricalColors = ["#111111", "#8C8C8C", "#C7C7C7"]
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F5F5"
 
 [browser]
 gatherUsageStats = false

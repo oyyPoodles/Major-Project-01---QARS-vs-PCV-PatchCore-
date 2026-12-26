@@ -81,7 +81,7 @@ def read_text_tail(path: Path | str, max_lines: int = 200) -> tuple[Optional[str
         p = safe_path(path)
         if not p.is_file():
             return None, f"missing: {p.name}"
-        with open(p, "r", encoding="utf-8", errors="replace") as fh:
+        with open(p, "r", encoding="utf-8", errors="replace", newline="") as fh:
             raw = fh.read()
     except (OSError, PermissionError) as exc:
         return None, str(exc)

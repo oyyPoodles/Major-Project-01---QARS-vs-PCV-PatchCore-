@@ -11,7 +11,7 @@ from dashboard.components import charts, header, status, tables
 from dashboard.services import experiment_reader as er
 from dashboard.services.data_loader import read_jsonl, read_text_tail
 
-header.page_header("Experiment tracking", "A folder is never taken as proof of completion: Completed requires a "
+header.page_header("Experiment Tracking", "A folder is never taken as proof of completion: Completed requires a "
                    "valid COMPLETE.json plus readable metadata and metrics.")
 
 info = state.selected_experiment()
@@ -23,8 +23,14 @@ data = state.experiment_data(info, bench)
 recs = data.records
 
 counts = recs["status"].value_counts()
-st.markdown(" &nbsp; ".join(f"{status.badge(s)} <b>{int(counts.get(s, 0))}</b>" for s in er.STATUSES),
-            unsafe_allow_html=True)
+DESC = {er.COMPLETED: "valid COMPLETE.json", er.RUNNING: "live runner process", er.UNVERIFIED: "results, no marker",
+        er.INTERRUPTED: "started, not finished", er.FAILED: "failed or corrupt", er.PENDING: "not started"}
+st.markdown("<div class='q-strip' style='grid-template-columns:repeat(auto-fill,minmax(150px,1fr))'>" + "".join(
+    f"<div class='q-tile' style='border-left:3px solid {status.color_of(s)}'><div class='q-tile-status'>"
+    f"{status.badge(s)}</div><div style='font-size:1.5rem;font-weight:650;margin-top:0.25rem'>{int(counts.get(s, 0))}"
+    f"</div><div class='q-tile-status'>{DESC.get(s, '')}</div></div>" for s in er.STATUSES) + "</div>",
+    unsafe_allow_html=True)
+st.markdown(status.progress(counts.to_dict(), len(recs)), unsafe_allow_html=True)
 with st.expander("Status rules"):
     st.markdown(er.__doc__.split("Status rules")[1].split("Only Completed")[0].replace("\n    ", "\n- ")
                 if "Status rules" in (er.__doc__ or "") else "")
@@ -35,6 +41,8 @@ show["checkpoint_rel"] = show.apply(lambda r: (str(Path(r["checkpoint"]).relativ
                                                if r["checkpoint_exists"] else "—"), axis=1)
 for c in ("log_path", "resource_log_path"):
     show[c] = show[c].map(lambda p: str(Path(p).relative_to(config.PROJECT_ROOT)) if isinstance(p, str) else "—")
+GLYPH = {er.COMPLETED: "✓", er.RUNNING: "●", er.UNVERIFIED: "?", er.INTERRUPTED: "■", er.FAILED: "✕", er.PENDING: "○"}
+show["status"] = show["status"].map(lambda x: f"{GLYPH.get(x, '·')} {x}")
 cols = ["category", "status", "config_hash", "started_at", "finished_at", "image_auroc", "pixel_auroc", "aupro",
         "checkpoint_rel", "log_path", "resource_log_path", "reason"]
 tables.show(show, cols, height=min(600, 38 * (len(show) + 1)))
@@ -56,8 +64,7 @@ kv = {
     "Checkpoint": f"{r['checkpoint']} ({'present' if r['checkpoint_exists'] else 'not found'})",
     "Log": r.get("log_path") or "—", "Resource log": r.get("resource_log_path") or "—",
 }
-st.markdown("<div class='q-kv'>" + "".join(f"<div class='k'>{escape(k)}</div><div class='v'>{escape(str(v))}</div>"
-                                           for k, v in kv.items()) + "</div>", unsafe_allow_html=True)
+header.kv(kv)
 
 c1, c2 = st.columns(2, gap="large")
 with c1:
@@ -72,7 +79,7 @@ with c2:
             st.plotly_chart(charts.line_history(df, "t_s", {"avail_mb": "free system RAM", "child_rss_mb": "run RSS"},
                                                 "RAM during the run [MB]", "MB", "seconds since start",
                                                 s["gaps"], 260, (800, "watchdog stop level")),
-                            config=charts.PLOT_CONFIG, key="trk_res")
+                            config=charts.PLOT_CONFIG, theme=None, key="trk_res")
 
 header.section("Run events", "run_status.jsonl (append-only log written by the runner)")
 ev = pd.DataFrame(data.events)

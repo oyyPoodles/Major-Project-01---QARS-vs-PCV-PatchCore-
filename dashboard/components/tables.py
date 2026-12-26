@@ -21,7 +21,9 @@ def show(df: pd.DataFrame, columns: Optional[list[str]] = None, height: Optional
     if df is None or df.empty:
         st.caption("No rows.")
         return
-    d = df[[c for c in (columns or df.columns) if c in df.columns]]
+    d = df[[c for c in (columns or df.columns) if c in df.columns]].copy()
+    if "area_max_px" in d:      # runner stores an open upper bound for the 'large' bin as a huge sentinel
+        d["area_max_px"] = d["area_max_px"].map(lambda v: "∞" if pd.notna(v) and v >= 1e9 else f"{v:,.0f}")
     cfg = {}
     for c in d.columns:
         if c in COLUMN_FORMATS:

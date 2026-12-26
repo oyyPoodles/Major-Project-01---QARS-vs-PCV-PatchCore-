@@ -13,7 +13,7 @@ from dashboard import config, state
 from dashboard.components import charts, header, metric_cards as mc, status, tables
 from dashboard.services import experiment_reader as er, resource_reader as rr
 
-header.page_header("Resource monitor", "Top: live values of this machine now. Bottom: values recorded during past "
+header.page_header("Resource Monitor", "Top: live values of this machine now. Bottom: values recorded during past "
                    "runs. The two are never mixed.")
 
 HIST_KEY = "q_live_hist"
@@ -22,7 +22,7 @@ with c1:
     every = st.select_slider("Live refresh (s)", options=[2, 5, 10, 30], value=5, key="q_live_every")
 
 # ===================================================================== LIVE
-header.section("Live machine", "psutil, sampled while this page is open")
+header.section("Live machine", "Current values · psutil, sampled while this page is open")
 
 
 @st.fragment(run_every=timedelta(seconds=every))
@@ -43,15 +43,15 @@ def live() -> None:
     a, b = st.columns(2)
     with a:
         st.plotly_chart(charts.line_history(h, "t", {"cpu_pct": "system CPU %"}, "CPU utilisation [%]", "%",
-                                            height=250), config=charts.PLOT_CONFIG, key="live_cpu")
+                                            height=250), config=charts.PLOT_CONFIG, theme=None, key="live_cpu")
     with b:
         st.plotly_chart(charts.line_history(h, "t", {"ram_available_mb": "available RAM"}, "Available RAM [MB]",
                                             "MB", height=250, hline=(800, "watchdog stop level")),
-                        config=charts.PLOT_CONFIG, key="live_ram")
+                        config=charts.PLOT_CONFIG, theme=None, key="live_ram")
     st.caption(f"{len(h)} live samples since this page was opened · last {time.strftime('%H:%M:%S')}")
 
     procs = state.processes()
-    header.section("Experiment processes", "run_patchcore.py runners and RAM watchdogs found among live processes")
+    header.section("Active process status", "Live · run_patchcore.py runners and RAM watchdogs (observed, never controlled)")
     if not procs:
         st.markdown(status.notice("No experiment is running.", "info"), unsafe_allow_html=True)
     else:
@@ -67,24 +67,35 @@ def live() -> None:
 live()
 
 # ===================================================================== CUDA
-header.section("CUDA")
+header.section("Compute backend", "CUDA availability of the installed build and of completed runs")
 tb = rr.torch_build_info()
 ad1 = state.ad1_data()
 done = er.completed(ad1.records) if ad1 is not None else pd.DataFrame()
 init = sorted(set(done["cuda_initialized"].dropna().astype(bool))) if len(done) and "cuda_initialized" in done else []
-st.markdown("<div class='q-kv'>" + "".join(f"<div class='k'>{escape(k)}</div><div class='v'>{escape(str(v))}</div>" for k, v in {
+header.kv({
     "Installed torch": tb["torch_version"] or "—",
     "CUDA in this build": {False: "no (CPU-only build)", True: f"yes ({tb.get('cuda_version')})", None: "unknown"}[tb["cuda_build"]],
     "CUDA initialised in completed runs": ("never" if init == [False] else
                                            "yes, in some runs" if True in init else "not recorded"),
     "How determined": "torch/version.py (torch is not imported) and runtime.cuda_initialized in metadata.json",
-}.items()) + "</div>", unsafe_allow_html=True)
+})
 
 # ===================================================================== HISTORICAL
-header.section("Historical run resources", "Recorded during past runs: not the machine's current state")
 if ad1 is None or done.empty:
     st.caption("No completed runs.")
     st.stop()
+header.section("Peak RAM of completed experiments", "Historical · recorded in metadata.json at the end of each run")
+p1, p2 = st.columns([3, 2], gap="large")
+with p1:
+    st.plotly_chart(charts.bar_chart(done, "peak_rss_mb", "Peak process RAM per category [MB]", fmt=",.0f"),
+                    config=charts.PLOT_CONFIG, theme=None, key="peak_ram")
+with p2:
+    tables.show(done.sort_values("peak_rss_mb", ascending=False),
+                ["category", "peak_rss_mb", "min_avail_ram_mb", "memory_bank_size"])
+    st.caption("Peak RSS of the run process and the lowest free system RAM seen during that run. "
+               "These are past measurements, not current usage.")
+
+header.section("Historical run resources", "Watchdog logs recorded during past runs · not the machine's current state")
 last = done.sort_values("finished_at").iloc[-1]
 st.markdown(f"Last completed: <b>{escape(last['category'])}</b> at {escape(str(last['finished_at']))} · peak RAM "
             f"{last['peak_rss_mb']:,.0f} MB · min free RAM {last['min_avail_ram_mb']:,.0f} MB", unsafe_allow_html=True)
@@ -111,6 +122,6 @@ if s["gaps"]:
                               "timings of this run include that time.", "warn"), unsafe_allow_html=True)
 st.plotly_chart(charts.line_history(df, "t_s", {"avail_mb": "free system RAM", "child_rss_mb": "run RSS"},
                                     "RAM [MB]", "MB", "seconds since start", s["gaps"], 300,
-                                    (800, "watchdog stop level")), config=charts.PLOT_CONFIG, key="hist_ram")
+                                    (800, "watchdog stop level")), config=charts.PLOT_CONFIG, theme=None, key="hist_ram")
 st.plotly_chart(charts.line_history(df, "t_s", {"sys_cpu_pct": "system CPU %"}, "System CPU [%]", "%",
-                                    "seconds since start", s["gaps"], 240), config=charts.PLOT_CONFIG, key="hist_cpu")
+                                    "seconds since start", s["gaps"], 240), config=charts.PLOT_CONFIG, theme=None, key="hist_cpu")

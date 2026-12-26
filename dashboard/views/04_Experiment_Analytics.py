@@ -9,7 +9,7 @@ from dashboard.components import charts, header, metric_cards as mc, status, tab
 from dashboard.services import experiment_reader as er, metrics as M
 
 ad1 = state.ad1_data()
-header.page_header("Experiment analytics", f"{ad1.name if ad1 else '—'} · completed categories only. "
+header.page_header("Experiment Analytics", f"{ad1.name if ad1 else '—'} · completed categories only. "
                    "Hover any mark for exact values; every chart has a table view.")
 if ad1 is None:
     st.stop()
@@ -35,7 +35,7 @@ f1, f2 = st.columns([3, 2])
 with f1:
     cats = st.multiselect("Categories", done["category"].tolist(), default=done["category"].tolist())
 with f2:
-    hl = st.multiselect("Highlight", cats, default=[], help="Highlighted categories keep the accent colour.")
+    hl = st.multiselect("Highlight", cats, default=[], help="Highlighted categories stay black; others turn light gray.")
 view = done[done["category"].isin(cats)]
 if view.empty:
     st.info("Select at least one category.")
@@ -62,42 +62,42 @@ with tabs[0]:
     c = st.columns(3)
     for col, (m, label) in zip(c, (("image_auroc", "Image AUROC"), ("pixel_auroc", "Pixel AUROC"), ("aupro", lim))):
         with col:
-            st.plotly_chart(charts.dot_plot(view, m, label, hl), config=charts.PLOT_CONFIG, key=f"perf_{m}")
-    st.caption("Dot plots: the value axis is zoomed to the observed range (AUROC differences are small), so "
+            st.plotly_chart(charts.dot_plot(view, m, label, hl), config=charts.PLOT_CONFIG, theme=None, key=f"perf_{m}")
+    st.caption("Lollipop charts: the value axis is zoomed to the observed range (AUROC differences are small), so "
                "distances are not proportional to zero.")
 
 with tabs[1]:
     st.plotly_chart(charts.stacked_bar(view, {"feature_extraction_s": "Feature extraction",
                                               "coreset_s": "Coreset selection"},
                                        "Training (fit) wall time by component [s]"),
-                    config=charts.PLOT_CONFIG, key="fit_stack")
+                    config=charts.PLOT_CONFIG, theme=None, key="fit_stack")
     st.plotly_chart(charts.bar_chart(view, "fit_s", "Fit total [s]", hl, fmt=",.0f", note=notes),
-                    config=charts.PLOT_CONFIG, key="fit_total")
+                    config=charts.PLOT_CONFIG, theme=None, key="fit_total")
 
 with tabs[2]:
     c1, c2 = st.columns(2)
     with c1:
         st.plotly_chart(charts.bar_chart(view, "infer_s_per_image", "Inference [s / image]", hl, fmt=".3f"),
-                        config=charts.PLOT_CONFIG, key="inf")
+                        config=charts.PLOT_CONFIG, theme=None, key="inf")
     with c2:
         st.plotly_chart(charts.bar_chart(view, "knn_s_per_image", "of which kNN search [s / image]", hl, fmt=".3f"),
-                        config=charts.PLOT_CONFIG, key="knn")
+                        config=charts.PLOT_CONFIG, theme=None, key="knn")
 
 with tabs[3]:
     c1, c2 = st.columns(2)
     with c1:
         st.plotly_chart(charts.bar_chart(view, "memory_bank_size", "Memory bank [entries]", hl, fmt=",.0f"),
-                        config=charts.PLOT_CONFIG, key="bank")
+                        config=charts.PLOT_CONFIG, theme=None, key="bank")
     with c2:
         st.plotly_chart(charts.bar_chart(view, "peak_rss_mb", "Peak process RAM [MB]", hl, fmt=",.0f"),
-                        config=charts.PLOT_CONFIG, key="ram")
+                        config=charts.PLOT_CONFIG, theme=None, key="ram")
     st.caption("Peak RAM is the process RSS recorded during the past run, not the machine's current usage "
                "(see Resource Monitor for live values).")
 
 with tabs[4]:
     hm = M.heatmap_frame(view).rename(columns={"image_auroc": "Image AUROC", "pixel_auroc": "Pixel AUROC",
                                                "aupro": lim})
-    st.plotly_chart(charts.heatmap(hm, "Performance by category"), config=charts.PLOT_CONFIG, key="hm")
+    st.plotly_chart(charts.heatmap(hm, "Performance by category"), config=charts.PLOT_CONFIG, theme=None, key="hm")
     st.caption("Single shared colour scale over all three metrics.")
 
 with tabs[5]:
@@ -110,7 +110,7 @@ with tabs[5]:
         x = st.selectbox("Resource metric", list(opts_res), index=4, format_func=opts_res.get)
     r = M.correlation(view, x, y)
     st.plotly_chart(charts.scatter(view, x, y, opts_res[x], opts_perf[y], f"{opts_perf[y]} vs {opts_res[x]}"),
-                    config=charts.PLOT_CONFIG, key="corr")
+                    config=charts.PLOT_CONFIG, theme=None, key="corr")
     st.caption(f"Pearson r = {r:.2f} over n = {len(view)} categories. With this few points the coefficient is "
                "descriptive only; it is not evidence of a relationship." if r is not None
                else "Correlation needs at least 3 categories with non-constant values.")

@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard import config, state
-from dashboard.components import charts, header, status, tables, theme as T
+from dashboard.components import charts, header, metric_cards as mc, research_diagrams, status, tables, theme as T
 
 header.page_header("Datasets", "MVTec AD and MVTec AD 2 as found on disk. Read-only: nothing under Dataset/ is "
                    "modified, moved or copied.")
@@ -29,6 +29,9 @@ st.markdown(status.notice(
     f"<b>License.</b> MVTec AD and MVTec AD 2 are distributed under <b>{escape(lic)}</b> "
     "(attribution, <b>non-commercial</b>, share-alike). Previews here are for research inspection only.",
     "info"), unsafe_allow_html=True)
+
+header.section("From dataset to reported result", "How images become metrics, and which splits are never scored")
+research_diagrams.dataset_pipeline()
 
 BENCH_LABEL = {config.AD1_BENCHMARK: "MVTec AD", config.AD2_BENCHMARK: "MVTec AD 2"}
 tab_names = [BENCH_LABEL.get(b, b) for b in table["benchmark"].unique()]
@@ -63,11 +66,13 @@ for tab, bench in zip(tabs, table["benchmark"].unique()):
             lambda s: sorted({d.strip() for v in s for d in str(v).split(",") if d.strip() not in ("", "-")}))
         per_cat["defect_types"] = per_cat["category"].map(lambda c: len(defects.get(c, [])))
 
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric("Categories", f"{len(per_cat)}")
-        k2.metric("Images", f"{int(per_cat['images'].sum()):,}")
-        k3.metric("Defective (labelled)", f"{int(per_cat['defective'].sum()):,}")
-        k4.metric("Unlabeled (withheld)", f"{int(per_cat['unlabeled'].sum()):,}")
+        mc.cards([
+            ("Categories", f"{len(per_cat)}", "present on disk"),
+            ("Images", f"{int(per_cat['images'].sum()):,}", "all splits", True),
+            ("Normal (labelled)", f"{int(per_cat['normal'].sum()):,}", "train + validation + test"),
+            ("Defective (labelled)", f"{int(per_cat['defective'].sum()):,}", "test splits with labels"),
+            ("Unlabeled (withheld)", f"{int(per_cat['unlabeled'].sum()):,}", "excluded from evaluation"),
+        ])
 
         header.section("Category summary", "All splits; 'unlabeled' = private test images without ground truth")
         tables.show(per_cat[["category", "train", "images", "normal", "defective", "unlabeled",
@@ -76,18 +81,22 @@ for tab, bench in zip(tabs, table["benchmark"].unique()):
         long = per_cat.melt(id_vars="category", value_vars=["normal", "defective", "unlabeled"],
                             var_name="label", value_name="count")
         fig = go.Figure()
-        for i, lab in enumerate(["normal", "defective", "unlabeled"]):
+        styles = {"normal": (T.SERIES[1], T.SURFACE, ""), "defective": (T.DARK, T.SURFACE, ""),
+                  "unlabeled": (T.SURFACE, T.TEXT_3, "/")}
+        for lab in ["normal", "defective", "unlabeled"]:
             d = long[long["label"] == lab]
             if d["count"].sum() == 0:
                 continue
-            color = T.SERIES[i] if lab != "unlabeled" else T.TEXT_3
+            fill, edge, hatch = styles[lab]
             fig.add_bar(x=d["count"], y=d["category"], orientation="h", name=lab,
-                        marker=dict(color=color, line=dict(color=T.SURFACE, width=2)),
+                        marker=dict(color=fill, line=dict(color=edge, width=1),
+                                    pattern=dict(shape=hatch, fgcolor=T.TEXT_3, size=5, fillmode="overlay")),
                         hovertemplate=f"<b>%{{y}}</b><br>{lab}: %{{x:,}}<extra></extra>")
         fig.update_layout(template=charts.TEMPLATE, barmode="stack", title="Images per category by label",
                           height=max(260, 30 * len(per_cat) + 90))
-        fig.update_yaxes(showgrid=False, categoryorder="category descending")
-        st.plotly_chart(fig, config=charts.PLOT_CONFIG, key=f"ds_bar_{bench}")
+        fig.update_layout(bargap=0.4, xaxis_title="images", legend=dict(traceorder="normal"))
+        fig.update_yaxes(showgrid=False, ticks="", categoryorder="category descending")
+        st.plotly_chart(fig, config=charts.PLOT_CONFIG, theme=None, key=f"ds_bar_{bench}")
 
         # ------------------------------------------------ category detail
         header.section("Category detail")

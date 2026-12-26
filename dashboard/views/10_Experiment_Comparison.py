@@ -9,7 +9,7 @@ from dashboard import config, state
 from dashboard.components import charts, header, metric_cards as mc, status, tables
 from dashboard.services import experiment_reader as er, metrics as M, project_status as ps
 
-header.page_header("Method comparison", "Standard PatchCore, PatchCore + QARS, PCV-PatchCore, PCV-PatchCore + QARS. "
+header.page_header("Method Comparison", "Standard PatchCore, PatchCore + QARS, PCV-PatchCore, PCV-PatchCore + QARS. "
                    "Missing results are shown as pending, never as zero.")
 
 ad1 = state.ad1_data()

@@ -22,31 +22,35 @@ from dashboard import config  # noqa: E402
 from dashboard.components import header, sidebar  # noqa: E402
 
 st.set_page_config(page_title="QARS vs PCV · Research Dashboard", layout="wide",
-                   page_icon=str(config.ASSETS_DIR / "logo.png"), initial_sidebar_state="expanded")
+                   page_icon=str(config.ASSETS_DIR / "logo.png"), initial_sidebar_state="auto")
 header.load_css()
+if (config.ASSETS_DIR / "wordmark.png").is_file():
+    st.logo(str(config.ASSETS_DIR / "wordmark.png"), size="large", icon_image=str(config.ASSETS_DIR / "logo.png"))
 
 P = Path(__file__).resolve().parent / "views"  # not "pages/": that name triggers Streamlit legacy auto-discovery
 pages = {
     "Research": [
-        st.Page(str(P / "01_Overview.py"), title="Overview", icon=":material/space_dashboard:", default=True),
-        st.Page(str(P / "02_Datasets.py"), url_path="datasets", title="Datasets", icon=":material/photo_library:"),
-        st.Page(str(P / "03_Model_Explorer.py"), url_path="model", title="Model Explorer", icon=":material/account_tree:"),
+        st.Page(str(P / "01_Overview.py"), title="Overview", default=True),
+        st.Page(str(P / "02_Datasets.py"), url_path="datasets", title="Datasets"),
+        st.Page(str(P / "03_Model_Explorer.py"), url_path="model", title="Model Explorer"),
     ],
     "Experiments": [
-        st.Page(str(P / "04_Experiment_Analytics.py"), url_path="analytics", title="Experiment Analytics", icon=":material/monitoring:"),
-        st.Page(str(P / "11_Experiment_Tracking.py"), url_path="tracking", title="Experiment Tracking", icon=":material/checklist:"),
-        st.Page(str(P / "05_Category_Analysis.py"), url_path="category", title="Category Analysis", icon=":material/category:"),
-        st.Page(str(P / "06_Defect_Analysis.py"), url_path="defects", title="Defect Analysis", icon=":material/troubleshoot:"),
-        st.Page(str(P / "10_Experiment_Comparison.py"), url_path="comparison", title="Method Comparison", icon=":material/compare_arrows:"),
+        st.Page(str(P / "11_Experiment_Tracking.py"), url_path="tracking", title="Experiment Tracking"),
+        st.Page(str(P / "04_Experiment_Analytics.py"), url_path="analytics", title="Experiment Analytics"),
+        st.Page(str(P / "05_Category_Analysis.py"), url_path="category", title="Category Analysis"),
+        st.Page(str(P / "06_Defect_Analysis.py"), url_path="defects", title="Defect Analysis"),
+        st.Page(str(P / "10_Experiment_Comparison.py"), url_path="comparison", title="Method Comparison"),
     ],
-    "System": [
-        st.Page(str(P / "07_Resource_Monitor.py"), url_path="resources", title="Resource Monitor", icon=":material/memory:"),
+    "Monitoring": [
+        st.Page(str(P / "07_Resource_Monitor.py"), url_path="resources", title="Resource Monitor"),
     ],
-    "Proposed research": [
-        st.Page(str(P / "08_QARS_Research.py"), url_path="qars", title="QARS", icon=":material/verified:"),
-        st.Page(str(P / "09_PCV_Research.py"), url_path="pcv", title="PCV-PatchCore", icon=":material/tune:"),
+    "Research modules": [
+        st.Page(str(P / "08_QARS_Research.py"), url_path="qars", title="QARS"),
+        st.Page(str(P / "09_PCV_Research.py"), url_path="pcv", title="PCV-PatchCore"),
     ],
 }
 nav = st.navigation(pages)
+st.session_state["q_nav_section"] = next(                 # breadcrumb context for page headers
+    (sec for sec, ps in pages.items() if any(p.url_path == nav.url_path for p in ps)), None)
 sidebar.render()
 nav.run()

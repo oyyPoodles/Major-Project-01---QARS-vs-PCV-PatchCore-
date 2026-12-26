@@ -6,14 +6,14 @@ import pandas as pd
 import streamlit as st
 
 from dashboard import config, state
-from dashboard.components import charts, header, status, tables
+from dashboard.components import header, research_diagrams, status, tables
 from dashboard.services import experiment_reader as er, project_status as ps
 from dashboard.services.project_status import ModuleStatus
 
 header.page_header("Process-Conditioned Visual Anomaly Detection",
                    "PCV-PatchCore: research objective is anomaly detection that stays reliable when the operating "
                    "(process) condition differs from training, e.g. unseen lighting in MVTec AD 2.",
-                   kicker="Proposed research · PCV-PatchCore")
+                   tag="Proposed")
 
 mods = {m["name"]: ModuleStatus(**m) for m in state.module_status()}
 pcv = mods.get("PCV-PatchCore")
@@ -25,22 +25,28 @@ st.markdown(status.notice(
     f"not a design. Completed PCV result sets: {len(results)}. Nothing here is scientifically validated.",
     "warn"), unsafe_allow_html=True)
 
-header.section("Framework skeleton", "Only the PatchCore parts exist; orange dotted boxes are undefined")
-nodes = [
-    dict(id="img", label="Image", x=0, y=2.6, state="data"),
-    dict(id="cond", label="Process condition", sub="variable: UNDEFINED", x=0, y=1.6, state="undefined"),
-    dict(id="fe", label="PatchCore features", sub="WRN50-2 layer2+3 (implemented)", x=1.95, y=2.6, state="implemented"),
-    dict(id="mech", label="Conditioning mechanism", sub="UNDEFINED", x=3.9, y=2.1, state="undefined"),
-    dict(id="score", label="Anomaly scoring", sub="PatchCore kNN (implemented)", x=5.85, y=2.1, state="implemented"),
-    dict(id="eval", label="Evaluation by condition", sub="seen vs unseen lighting", x=7.8, y=2.1, state="planned"),
-]
-edges = [("img", "fe"), ("fe", "mech"), ("cond", "mech"), ("mech", "score"), ("score", "eval")]
-st.plotly_chart(charts.flow_diagram(nodes, edges, height=340, box_w=0.62, box_h=0.42), config={"staticPlot": True}, key="pcv_flow")
+o1, o2 = st.columns([3, 2], gap="large")
+with o1:
+    header.section("Research objective")
+    st.markdown("<div class='q-panel'><p>PatchCore learns a single model of normality from images taken under one "
+                "operating condition. When the process condition changes (MVTec AD 2: test images under lighting "
+                "never seen in training), normal variation can be mistaken for defects.</p><p><b style='color:#111'>"
+                "Question.</b> Can explicit knowledge of the process condition make detection robust to unseen "
+                "conditions, without losing accuracy on the seen condition?</p></div>", unsafe_allow_html=True)
+with o2:
+    header.section("Conditioning mechanism status")
+    header.kv({"Definition": pcv.status if pcv else "Missing",
+               "Source file": f"<code>{escape(pcv.path if pcv else 'src/models/pcv_patchcore.py')}</code>",
+               "Mechanism": "UNDEFINED · none selected",
+               "Context variable": "UNDEFINED",
+               "Completed result sets": len(results)}, raw_keys=("Source file",))
+
+header.section("Proposed architecture", "A framework skeleton: only the PatchCore blocks exist; hatched blocks are undecided")
+research_diagrams.pcv()
 
 c1, c2 = st.columns(2, gap="large")
 with c1:
-    header.section("Planned process-context representation")
-    st.markdown("Not decided. What the data offers today (read from the dataset index):")
+    header.section("Process-context representation", "Not decided · what the data offers today")
     try:
         recs = pd.concat([state.category_records(config.AD2_BENCHMARK, c)
                           for c in config.benchmark_categories(config.AD2_BENCHMARK)], ignore_index=True)
@@ -55,7 +61,7 @@ with c2:
     st.markdown("Not decided. docs/pcv_patchcore_open_questions.md lists examples for discussion only: "
                 "per-condition memory banks, condition-aware feature normalisation, condition-dependent thresholds "
                 "or score normalisation. **None is selected.**")
-    header.section("Planned evaluation methodology")
+    header.section("Planned experiments")
     st.markdown("- Same backbone, coreset ratio and input size as the PatchCore baseline (fairness)\n"
                 "- MVTec AD 2 protocol: train on regular-lighting train/good, thresholds from validation, "
                 "metrics on test_public only, AUPRO@0.05\n"
@@ -75,7 +81,7 @@ if rows:
 else:
     st.caption("No AD2 PatchCore results yet.")
 
-header.section("Ablation study", "Placeholders: filled only when PCV experiments exist")
+header.section("Ablation methodology", "Placeholders: filled only when PCV experiments exist")
 tables.show(pd.DataFrame([{"ablation": a, "status": "pending definition", "result": "—"} for a in (
     "PatchCore baseline vs PCV-PatchCore (same protocol)",
     "Effect of the conditioning mechanism (once defined)",

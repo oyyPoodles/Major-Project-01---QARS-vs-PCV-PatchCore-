@@ -32,10 +32,12 @@ def fmt_duration(seconds: Optional[float]) -> str:
 
 
 def card_html(label: str, value: str, sub: str = "", accent: bool = False) -> str:
+    """accent=True marks a headline metric (black top rule). Long identifiers (hashes) use a smaller mono face."""
     cls = "q-card q-card-accent" if accent else "q-card"
+    vcls = "q-card-value small" if (len(value) > 12 and " " not in value) else "q-card-value"
     sub_html = f"<div class='q-card-sub'>{escape(sub)}</div>" if sub else ""
     return (f"<div class='{cls}'><div class='q-card-label'>{escape(label)}</div>"
-            f"<div class='q-card-value'>{escape(value)}</div>{sub_html}</div>")
+            f"<div class='{vcls}'>{escape(value)}</div>{sub_html}</div>")
 
 
 def cards(items: Sequence[tuple], columns: Optional[int] = None) -> None:

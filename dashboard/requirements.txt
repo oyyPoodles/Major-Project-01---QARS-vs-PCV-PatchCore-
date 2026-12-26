@@ -1,0 +1,5 @@
+# Dashboard-only additions on top of the project's requirements.txt (installed into the same .venv).
+# Installed 2026-12-26 with `-c requirements-lock.txt`, so no existing ML package was upgraded:
+#   .venv\Scripts\python -m pip install -r dashboard/requirements.txt -c requirements-lock.txt
+streamlit==1.69.0
+plotly==7.3.0
