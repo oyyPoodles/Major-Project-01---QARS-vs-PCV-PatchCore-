@@ -80,7 +80,12 @@ def _category_files(result_dir: str, signature: tuple) -> dict:
     return er.category_files(result_dir)
 
 
+def _str_or_none(x) -> Optional[str]:
+    return x if isinstance(x, str) and x else None
+
+
 def category_files(result_dir: Optional[str]) -> dict:
+    result_dir = _str_or_none(result_dir)
     if not result_dir:
         return er.category_files(None)
     d = Path(result_dir)
@@ -126,6 +131,7 @@ def _watchdog(path: str, signature: tuple):
 
 
 def watchdog_log(path: Optional[str]):
+    path = _str_or_none(path)
     if not path:
         return None, {"error": "no resource log for this run"}
     return _watchdog(path, file_signature([Path(path)]))

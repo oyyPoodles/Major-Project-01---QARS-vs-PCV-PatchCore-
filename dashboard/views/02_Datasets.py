@@ -74,14 +74,14 @@ for tab, bench in zip(tabs, table["benchmark"].unique()):
                              "defect_types", "masks", "masks_missing"]])
 
         long = per_cat.melt(id_vars="category", value_vars=["normal", "defective", "unlabeled"],
-                            var_name="label", value_name="images")
+                            var_name="label", value_name="count")
         fig = go.Figure()
         for i, lab in enumerate(["normal", "defective", "unlabeled"]):
             d = long[long["label"] == lab]
-            if d["images"].sum() == 0:
+            if d["count"].sum() == 0:
                 continue
             color = T.SERIES[i] if lab != "unlabeled" else T.TEXT_3
-            fig.add_bar(x=d["images"], y=d["category"], orientation="h", name=lab,
+            fig.add_bar(x=d["count"], y=d["category"], orientation="h", name=lab,
                         marker=dict(color=color, line=dict(color=T.SURFACE, width=2)),
                         hovertemplate=f"<b>%{{y}}</b><br>{lab}: %{{x:,}}<extra></extra>")
         fig.update_layout(template=charts.TEMPLATE, barmode="stack", title="Images per category by label",

@@ -74,6 +74,11 @@ def list_experiments(root: Path = config.PATCHCORE_RESULTS, include_smoke: bool 
     return out
 
 
+def _i(x: Any) -> Optional[int]:
+    v = _f(x)
+    return None if v is None else int(v)
+
+
 def _f(x: Any) -> Optional[float]:
     try:
         v = float(x)
@@ -173,8 +178,8 @@ def load_category(exp_dir: Path, benchmark: str, category: str, last_event: Opti
         "pixel_auroc": _f(pix.get("pixel_auroc")),
         "aupro_limit": key,
         "aupro": _f(pix.get(key)) if key else None,
-        "n_regions": pix.get("n_regions"),
-        "memory_bank_size": get_nested(meta, "fit", "memory_bank_size"),
+        "n_regions": _i(pix.get("n_regions")),
+        "memory_bank_size": _i(get_nested(meta, "fit", "memory_bank_size")),
         "memory_bank_mb": _f(get_nested(meta, "fit", "memory_bank_mb")),
         "fit_s": _f(get_nested(meta, "timing_s", "fit_total")),
         "feature_extraction_s": _f(get_nested(meta, "timing_s", "feature_extraction")),
@@ -185,13 +190,13 @@ def load_category(exp_dir: Path, benchmark: str, category: str, last_event: Opti
         "peak_rss_mb": _f(get_nested(meta, "memory_mb", "process_peak_rss_end")),
         "min_avail_ram_mb": _f(res_overall.get("system_ram_available_min_mb")),
         "process_cpu_mean_pct": _f(res_overall.get("process_cpu_mean_pct")),
-        "n_train": get_nested(meta, "data", "n_train"),
-        "n_test": get_nested(meta, "data", "n_test"),
-        "n_test_normal": get_nested(met, "image", "all", "n_normal"),
-        "n_test_anomalous": get_nested(met, "image", "all", "n_anomalous"),
-        "seed": meta.get("seed"),
+        "n_train": _i(get_nested(meta, "data", "n_train")),
+        "n_test": _i(get_nested(meta, "data", "n_test")),
+        "n_test_normal": _i(get_nested(met, "image", "all", "n_normal")),
+        "n_test_anomalous": _i(get_nested(met, "image", "all", "n_anomalous")),
+        "seed": _i(meta.get("seed")),
         "device": meta.get("device"),
-        "torch_threads": get_nested(meta, "runtime", "torch_num_threads"),
+        "torch_threads": _i(get_nested(meta, "runtime", "torch_num_threads")),
         "coreset_impl": get_nested(meta, "runtime", "coreset_impl"),
         "cuda_initialized": get_nested(meta, "runtime", "cuda_initialized"),
         "backbone": get_nested(meta, "model", "backbone"),

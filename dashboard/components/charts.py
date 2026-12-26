@@ -30,7 +30,7 @@ pio.templates["qars_dark"] = go.layout.Template(layout=go.Layout(
     barcornerradius=4,
 ))
 TEMPLATE = "qars_dark"
-PLOT_CONFIG = {"displaylogo": False, "modeBarButtonsToRemove": ["lasso2d", "select2d"]}
+PLOT_CONFIG = {"displaylogo": False, "displayModeBar": False}   # hover tooltips stay; no toolbar over titles
 
 
 def _colors(cats: Sequence[str], highlight: Optional[Iterable[str]]) -> list[str]:
@@ -99,18 +99,35 @@ def stacked_bar(df: pd.DataFrame, parts: dict[str, str], title: str, fmt: str = 
     return fig
 
 
+def _luminance(hex_color: str) -> float:
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in (r, g, b)]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
 def heatmap(frame: pd.DataFrame, title: str, fmt: str = ".4f") -> go.Figure:
-    """Category x metric heatmap, single-hue sequential ramp, values written in each cell."""
-    z = frame.values
+    """Category x metric heatmap, single-hue sequential ramp; cell text ink chosen per cell for contrast."""
+    import numpy as np
+
+    z = frame.values.astype(float)
+    ramp = T.SEQ_BLUE
+    scale = [[i / (len(ramp) - 1), c] for i, c in enumerate(ramp)]
+    lo, hi = np.nanmin(z), np.nanmax(z)
     fig = go.Figure(go.Heatmap(
-        z=z, x=list(frame.columns), y=list(frame.index), colorscale=[[i / (len(T.SEQ_BLUE) - 1), c]
-                                                                   for i, c in enumerate(T.SEQ_BLUE)],
-        text=[[("" if pd.isna(v) else format(v, fmt)) for v in row] for row in z], texttemplate="%{text}",
-        textfont=dict(color="#0a0f1e", size=11), xgap=2, ygap=2,
+        z=z, x=list(frame.columns), y=list(frame.index), colorscale=scale, zmin=lo, zmax=hi, xgap=2, ygap=2,
         hovertemplate="<b>%{y}</b> · %{x}: %{z:" + fmt + "}<extra></extra>",
-        colorbar=dict(outlinewidth=0, tickfont=dict(color=T.TEXT_2))))
-    fig.update_layout(template=TEMPLATE, title=title, height=max(260, 30 * len(frame) + 90))
-    fig.update_xaxes(showgrid=False, side="top")
+        colorbar=dict(outlinewidth=0, tickfont=dict(color=T.TEXT_2), thickness=12)))
+    for i, cat in enumerate(frame.index):
+        for j, col in enumerate(frame.columns):
+            v = z[i, j]
+            if np.isnan(v):
+                continue
+            k = int(round((v - lo) / (hi - lo) * (len(ramp) - 1))) if hi > lo else len(ramp) - 1
+            ink = "#0a0f1e" if _luminance(ramp[k]) > 0.3 else "#ffffff"
+            fig.add_annotation(x=col, y=cat, text=format(v, fmt), showarrow=False, font=dict(color=ink, size=11))
+    fig.update_layout(template=TEMPLATE, title=title, height=max(260, 34 * len(frame) + 110),
+                      margin=dict(l=10, r=20, t=50, b=40))
+    fig.update_xaxes(showgrid=False, side="bottom")
     fig.update_yaxes(showgrid=False, autorange="reversed")
     return fig
 
@@ -175,7 +192,7 @@ def histogram_by_label(per_image: pd.DataFrame, title: str, threshold: Optional[
     for i, (lab, name) in enumerate(((0, "normal"), (1, "defective"))):
         d = per_image[per_image["label"] == lab]
         if len(d):
-            fig.add_histogram(x=d["score"], name=f"{name} (n={len(d)})", opacity=0.75, nbinsx=30,
+            fig.add_histogram(x=d["score"], name=f"{name} (n={len(d)})", opacity=0.75, nbinsx=30, bingroup=1,
                               marker=dict(color=T.SERIES[i], line=dict(color=T.SURFACE, width=1)),
                               hovertemplate=f"{name}<br>score %{{x}}<br>count %{{y}}<extra></extra>")
     if threshold is not None:
@@ -191,8 +208,8 @@ def box_by_group(per_image: pd.DataFrame, group: str, title: str) -> go.Figure:
     for g, d in sorted(per_image.groupby(group), key=lambda kv: str(kv[0])):
         is_normal = str(g) in ("good", "regular") and (d["label"] == 0).all()
         fig.add_box(y=d["score"], name=f"{g} (n={len(d)})", boxpoints="all", jitter=0.4, pointpos=0,
-                    marker=dict(size=6, color=T.SERIES[1] if is_normal else T.SERIES[0]),
-                    line=dict(color=T.SERIES[1] if is_normal else T.SERIES[0], width=2),
+                    marker=dict(size=6, color=T.SERIES[0] if is_normal else T.SERIES[1]),
+                    line=dict(color=T.SERIES[0] if is_normal else T.SERIES[1], width=2),
                     fillcolor="rgba(0,0,0,0)", customdata=d.get("filename"),
                     hovertemplate="%{customdata}<br>score %{y:.3f}<extra></extra>")
     fig.update_layout(template=TEMPLATE, title=title, height=380, showlegend=False,

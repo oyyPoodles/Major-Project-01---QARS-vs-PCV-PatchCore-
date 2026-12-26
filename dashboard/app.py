@@ -25,7 +25,7 @@ st.set_page_config(page_title="QARS vs PCV · Research Dashboard", layout="wide"
                    page_icon=str(config.ASSETS_DIR / "logo.png"), initial_sidebar_state="expanded")
 header.load_css()
 
-P = Path(__file__).resolve().parent / "pages"
+P = Path(__file__).resolve().parent / "views"  # not "pages/": that name triggers Streamlit legacy auto-discovery
 pages = {
     "Research": [
         st.Page(str(P / "01_Overview.py"), title="Overview", icon=":material/space_dashboard:", default=True),

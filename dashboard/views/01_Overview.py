@@ -30,7 +30,7 @@ left, right = st.columns([3, 2], gap="large")
 with left:
     first = done.iloc[0] if len(done) else None
     model = (f"PatchCore · {first['backbone']} · input {first['input_size']} · "
-             f"seed {first['seed']} · {first['device']}") if first is not None else "PatchCore (no completed run yet)"
+             f"seed {mc.fmt_value(first['seed'], '{:.0f}')} · {first['device']}") if first is not None else "PatchCore (no completed run yet)"
     exp_state = (f"Running: {', '.join(running)}" if running else
                  "Idle (no active run_patchcore.py process)")
     rows = {
