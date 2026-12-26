@@ -48,6 +48,30 @@ A `pip freeze` before and after the install confirmed that only new packages wer
 | **QARS** | Purpose, implementation status, planned components, a planned architecture diagram, and a results slot | `src/` docstrings, `configs/qars.yaml` |
 | **PCV-PatchCore** | Definition status, a framework skeleton with the undefined parts marked as undefined, AD2 condition metadata, the baseline, ablation placeholders, open questions | `src/models/pcv_patchcore.py`, `docs/pcv_patchcore_open_questions.md` |
 
+## Design system
+
+The interface is monochrome. Colour appears only where it carries meaning, and is always paired with
+an icon and a text label.
+
+- **Tokens:** `components/theme.py` (mirrored by `:root` in `styles/custom.css` and by `.streamlit/config.toml`).
+  - Page background #F5F5F5, surfaces #FFFFFF, text #111111 / #666666, borders #E5E5E5.
+  - Restrained status colours: green #2F7D4F, amber #B07D1A, red #B23A3A.
+- **Typography:** Inter, loaded through the Streamlit theme. Falls back to Segoe UI or the system sans-serif when offline.
+- **Charts:** Plotly template `qars_mono` (`components/charts.py`).
+  - White plot area, thin #EAEAEA grid, black first series.
+  - At most three series per chart, told apart by tone *and* marker shape or line dash; low-support values are hatched.
+  - Every chart is rendered with `theme=None`, so Streamlit does not override the template.
+- **Diagrams:** `components/diagrams.py` is a small SVG engine.
+  - Nodes sit on a (col, row) grid, all nodes in a diagram share one size, and text is wrapped to fit.
+  - Arrows are routed orthogonally; edge labels sit on white plates, and the canvas widens instead of clipping them.
+  - The legend is generated from the node states used.
+  - `components/research_diagrams.py` defines the five project diagrams: PatchCore architecture,
+    QARS (proposed), PCV-PatchCore (proposed, mechanism undefined), research workflow, and
+    dataset-to-experiment pipeline. Run-dependent values (input size, feature grid, coreset ratio, k) come from `metadata.json`.
+- **Shared components:**
+  - `header.page_header` gives every page a breadcrumb, title, last-updated time and Refresh button.
+  - Also shared: `header.section` / `header.kv`, `metric_cards.cards`, `status.badge` / `status.progress` / `status.status_strip`.
+
 ## Architecture
 
 ```
@@ -55,7 +79,7 @@ dashboard/
   app.py                 entry point: page config, CSS, st.navigation, sidebar
   config.py              every path, plus safe_path() (refuses paths outside project/dataset roots)
   state.py               cached loaders; cache keys include file signatures (mtime + size)
-  components/            theme tokens, Plotly template + chart builders, cards, badges, tables, sidebar
+  components/            theme tokens, Plotly template + chart builders, SVG diagrams, cards, badges, tables, sidebar
   services/              pure Python, no Streamlit, unit-tested
     data_loader.py       safe CSV/JSON/YAML/JSONL/log readers that return (value, error) and never raise
     experiment_reader.py experiment discovery, status rules, per-category records

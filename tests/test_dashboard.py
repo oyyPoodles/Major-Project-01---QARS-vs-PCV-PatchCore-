@@ -317,3 +317,52 @@ def test_real_project_qars_and_pcv_are_not_reported_as_implemented():
             continue
         # if someone implements a module later this test simply follows the source tree
         assert "placeholder" not in (st[n].docstring or "").lower()
+
+
+# ------------------------------------------------------------------ SVG diagrams
+def test_diagram_nodes_share_one_size_and_text_fits():
+    import re
+
+    from dashboard.components import diagrams as D
+
+    nodes = [dict(id="a", label="Input image", sub="short", col=0, row=0, state="data"),
+             dict(id="b", label="A considerably longer label that must wrap", sub="x " * 60, col=1, row=0),
+             dict(id="c", label="Undefined block", col=1, row=1, state="undefined")]
+    markup, used = D.svg(nodes, [("a", "b"), dict(src="b", dst="c", label="edge label")])
+    rects = re.findall(r"<rect x='[\d.]+' y='[\d.]+' width='(\d+)' height='(\d+)' rx='3' fill=", markup)
+    assert len(rects) == 3 and len(set(rects)) == 1                      # identical node dimensions
+    lab_chars = int((196 - 20) / D.LABEL_CW)
+    sub_chars = int((196 - 18) / D.SUB_CW)
+    assert all(len(line) <= lab_chars for line in D._wrap(nodes[1]["label"], lab_chars))
+    assert all(len(line) <= sub_chars for line in D._wrap(nodes[1]["sub"], sub_chars))
+    assert used == {"data", "implemented", "undefined"}
+    assert markup.count("marker-end=") == 2
+
+
+def test_edge_labels_widen_the_canvas_instead_of_clipping():
+    import re
+
+    from dashboard.components import diagrams as D
+
+    nodes = [dict(id="a", label="A", col=0, row=0), dict(id="b", label="B", col=0, row=1)]
+    markup, _ = D.svg(nodes, [dict(src="a", dst="b", label="a rather long edge label on the right")])
+    vb_w = float(re.search(r"viewBox='0 0 ([\d.]+) ", markup).group(1))
+    plate = re.search(r"<rect x='([\d.]+)' y='[\d.-]+' width='([\d.]+)' height='17'", markup)
+    assert float(plate.group(1)) + float(plate.group(2)) <= vb_w
+
+
+def test_all_research_diagrams_render_and_label_proposals(monkeypatch):
+    from dashboard.components import research_diagrams as R
+
+    captured = []
+    monkeypatch.setattr("dashboard.components.diagrams.st.markdown", lambda html, **kw: captured.append(html))
+    R.patchcore((256, 256), (32, 32), 1536, 0.1, 9, 4)
+    R.qars(8, ["gaussian_noise"], "weighted_sum", [0.05])
+    R.pcv()
+    R.workflow()
+    R.dataset_pipeline()
+    assert len(captured) == 5 and all("<svg" in h for h in captured)
+    assert "Implemented" in captured[0] and "256×256" in captured[0] and "k = 9" in captured[0]
+    assert "Proposed" in captured[1] and "uncalibrated" in captured[1]
+    assert "UNDEFINED" in captured[2] and "Proposed" in captured[2]
+    assert "Excluded from evaluation" in captured[4]

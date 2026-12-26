@@ -163,3 +163,27 @@ The coreset takes about 704 s × (n_train / 209)². Predicted fit times:
 
 The total is about 4.5 h of fit plus about 23 min of inference. hazelnut is the largest
 case: 2.3 GB of candidates, with an estimated ~3.5 GB peak.
+
+## RAM watchdog (`scripts/ram_watchdog.py`)
+
+Every local AD1 run from cable onwards was launched through this wrapper (bottle ran before it existed).
+It was written during the cable run and lived in the session scratchpad. On 2026-12-26 it was copied
+into `scripts/` **byte for byte** (SHA-256 `6f92f70a89e7015e71fb028a61d2b217d5e34bc022ed66e07828177d2df0f554`,
+identical to the copy that monitored cable–metal_nut). Its behaviour is unchanged:
+
+- It starts the command as a child process and samples every 2 s: available RAM, swap used,
+  system CPU %, and the RSS of the child plus all its descendants. Each sample is written to the CSV.
+- If available RAM stays below the floor (800 MB in all runs) for 3 consecutive samples, it terminates
+  the child and exits with code 3 (`WATCHDOG_STOPPED`). The runner then archives the partial category
+  folder on the next start, so a stopped run never leaves a fake result.
+- Otherwise it exits with the child's exit code and prints peak RSS and elapsed time.
+
+It only observes and stops the process it started. It never changes model, data or metric settings.
+
+Usage (from the project root):
+
+    .venv/Scripts/python.exe scripts/ram_watchdog.py results/logs/ad1_<cat>_resources.csv 800 -- \
+        .venv/Scripts/python.exe scripts/run_patchcore.py --experiment configs/experiments/ad1_patchcore_256.yaml \
+        --runtime configs/runtime/cpu_local.yaml --categories <cat> --no-progress > results/logs/ad1_<cat>.log
+
+Pre-launch rule: at least 5 GB available RAM, no other `run_patchcore.py` process, mains power on.
