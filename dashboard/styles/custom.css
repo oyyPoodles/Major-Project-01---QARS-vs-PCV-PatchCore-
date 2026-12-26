@@ -1,0 +1,60 @@
+/* QARS vs PCV research dashboard: dark research-lab theme. Tokens mirror components/theme.py. */
+:root {
+  --q-page: #0a0f1e; --q-surface: #111a2e; --q-surface-2: #16213a;
+  --q-border: rgba(255,255,255,0.08); --q-text: #e6e9f2; --q-text-2: #9aa4bf; --q-text-3: #6b7694;
+  --q-accent: #5b8cff; --q-accent-2: #9887ef;
+}
+html, body, [class*="css"] { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.stApp { background: radial-gradient(1200px 600px at 85% -10%, rgba(91,140,255,0.08), transparent 60%),
+                     radial-gradient(900px 500px at -10% 10%, rgba(152,135,239,0.06), transparent 60%),
+                     var(--q-page); }
+.block-container { padding-top: 2.2rem; max-width: 1400px; }
+[data-testid="stSidebar"] { background: #0c1324; border-right: 1px solid var(--q-border); }
+[data-testid="stHeader"] { background: transparent; }
+
+/* header */
+.q-header { margin: 0 0 1.4rem 0; }
+.q-kicker { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--q-accent);
+            font-weight: 600; }
+.q-title { font-size: 1.9rem; font-weight: 650; color: var(--q-text); margin: 0.15rem 0 0.25rem 0; padding: 0;
+           letter-spacing: -0.01em; }
+.q-sub { color: var(--q-text-2); font-size: 0.95rem; max-width: 900px; line-height: 1.5; }
+.q-section { margin: 1.6rem 0 0.6rem 0; }
+.q-section h3 { font-size: 1.05rem; font-weight: 600; color: var(--q-text); margin: 0; padding: 0; }
+.q-section-cap { color: var(--q-text-3); font-size: 0.82rem; margin-top: 0.15rem; }
+
+/* KPI cards */
+.q-card { background: var(--q-surface); border: 1px solid var(--q-border); border-radius: 10px;
+          padding: 0.9rem 1rem 0.85rem 1rem; min-height: 104px; margin-bottom: 0.6rem; }
+.q-card-accent { background: linear-gradient(160deg, rgba(91,140,255,0.12), rgba(152,135,239,0.05) 60%),
+                 var(--q-surface); border-color: rgba(91,140,255,0.25); }
+.q-card-label { font-size: 0.74rem; color: var(--q-text-2); text-transform: uppercase; letter-spacing: 0.06em; }
+.q-card-value { font-size: 1.65rem; font-weight: 600; color: var(--q-text); margin-top: 0.3rem; line-height: 1.15; }
+.q-card-sub { font-size: 0.78rem; color: var(--q-text-3); margin-top: 0.3rem; }
+
+/* badges, tiles, notices */
+.q-badge { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid; border-radius: 999px;
+           padding: 0.08rem 0.6rem; font-size: 0.78rem; background: rgba(255,255,255,0.02); white-space: nowrap; }
+.q-badge-dot { font-size: 0.75rem; }
+.q-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px; }
+.q-tile { background: var(--q-surface); border: 1px solid var(--q-border); border-radius: 8px; padding: 0.55rem 0.7rem; }
+.q-tile-name { color: var(--q-text); font-size: 0.86rem; font-weight: 600; }
+.q-tile-status { font-size: 0.76rem; margin-top: 0.15rem; }
+.q-notice { background: var(--q-surface); border: 1px solid var(--q-border); border-radius: 8px;
+            padding: 0.7rem 0.9rem; color: var(--q-text-2); font-size: 0.88rem; margin: 0.4rem 0 0.8rem 0; line-height: 1.5; }
+.q-notice b { color: var(--q-text); }
+.q-kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1.2rem; font-size: 0.88rem;
+        background: var(--q-surface); border: 1px solid var(--q-border); border-radius: 10px; padding: 0.9rem 1rem; }
+.q-kv .k { color: var(--q-text-3); } .q-kv .v { color: var(--q-text); }
+.q-kv code { color: var(--q-accent); background: transparent; }
+
+/* sidebar */
+.q-side-title { font-weight: 650; font-size: 1.05rem; color: var(--q-text); margin-top: 0.3rem; }
+.q-side-sub { color: var(--q-text-3); font-size: 0.78rem; margin-bottom: 0.9rem; }
+.q-side-foot { color: var(--q-text-3); font-size: 0.72rem; margin-top: 1.2rem; line-height: 1.4; }
+
+/* widgets */
+[data-testid="stDataFrame"] { border: 1px solid var(--q-border); border-radius: 8px; }
+[data-testid="stPlotlyChart"] { border: 1px solid var(--q-border); border-radius: 10px; overflow: hidden; }
+div[data-testid="stExpander"] details { border-color: var(--q-border); background: var(--q-surface); border-radius: 8px; }
+.stTabs [data-baseweb="tab-list"] { gap: 0.2rem; }

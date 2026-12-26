@@ -1,0 +1,18 @@
+# Streamlit settings for the research dashboard (dashboard/app.py). Run from the project root.
+[theme]
+base = "dark"
+primaryColor = "#5b8cff"
+backgroundColor = "#0a0f1e"
+secondaryBackgroundColor = "#111a2e"
+textColor = "#e6e9f2"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+runOnSave = false
+fileWatcherType = "none"
+
+[client]
+toolbarMode = "minimal"
